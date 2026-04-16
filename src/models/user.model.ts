@@ -1,5 +1,5 @@
 import mongoose from "mongoose";
-import { optional } from "zod";
+import { email, optional } from "zod";
 
 export interface IUser {
   _id: mongoose.Types.ObjectId;

@@ -8,14 +8,11 @@ import {
   logoutUserService,
   registerUserService,
 } from "../services/auth.service.js";
+import { getClientIpAddress } from "../utils/helper.js";
 
 dotenv.config();
 
-export const handleRegister = async (
-  req: Request,
-  res: Response,
-  next: Function,
-) => {
+export const handleRegister = async (req: Request, res: Response) => {
   const body = req.body;
 
   console.log("Tokens generated:", body); // Debug log
@@ -36,12 +33,9 @@ export const handleRegister = async (
   });
 };
 
-export const handleLogin = async (
-  req: Request,
-  res: Response,
-  next: Function,
-) => {
-  const user = await loginUserService(req.body);
+export const handleLogin = async (req: Request, res: Response) => {
+  
+  const user = await loginUserService(req.body, { ipAddress: getClientIpAddress(req) });
   if (!user) {
     throw new ApiError("User login failed", 500);
   }
@@ -57,11 +51,7 @@ export const handleLogin = async (
   });
 };
 
-export const handleLogout = async (
-  req: Request,
-  res: Response,
-  next: Function,
-) => {
+export const handleLogout = async (req: Request, res: Response) => {
   const authHeader = req.headers.authorization;
 
   const accessToken = authHeader.split(" ")[1];
@@ -75,8 +65,4 @@ export const handleLogout = async (
   return res.status(200).json({ message: "Logout successful" });
 };
 
-export const handleForgotPassword = async (
-  req: Request,
-  res: Response,
-  next: Function,
-) => {};
+export const handleForgotPassword = async (req: Request, res: Response) => {};

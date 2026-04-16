@@ -14,6 +14,13 @@ import jwt from "jsonwebtoken";
 import { blacklistToken } from "../utils/token-blacklist.js";
 import { JwtPayload } from "../types/jwt.types.js";
 import Course from "../models/course.model.js";
+import { sendEmail } from "./email.service.js";
+import {
+  buildLoginNotificationEmailHtml,
+  buildLoginNotificationEmailText,
+  LOGIN_NOTIFICATION_EMAIL_SUBJECT,
+} from "../constants.js";
+import { LoginMetadata } from "../types/global.types.js";
 
 export const registerUserService = async (userData: IRegisterRequest) => {
   const user = await User.findOne({
@@ -66,19 +73,24 @@ export const registerUserService = async (userData: IRegisterRequest) => {
   };
 };
 
-export const loginUserService = async (userData: ILoginRequest) => {
+export const loginUserService = async (
+  userData: ILoginRequest,
+  metadata?: LoginMetadata,
+) => {
   const { email, password } = userData;
 
-  const user = await User.findOne({ email });
+  const user = await User.findOne({ email }).select("+password");
 
   if (!user) {
     throw new ApiError("Invalid email or password", 401);
   }
 
+  console.log("User found:", user); // Debug log
   const isPasswordValid = await bcrypt.compare(
     password,
     user.password as string,
   );
+
   if (!isPasswordValid) {
     throw new ApiError("Invalid  password", 401);
   }
@@ -87,6 +99,19 @@ export const loginUserService = async (userData: ILoginRequest) => {
   const accessToken = generateAccessToken(user);
   user.refreshToken = refreshToken;
   await user.save();
+
+  // need to uncomment for production
+
+  // const loginDateTime = new Date();
+  // const ipAddress = metadata?.ipAddress || "Unknown IP";
+
+  // void sendEmail(user.email, LOGIN_NOTIFICATION_EMAIL_SUBJECT, {
+  //   text: buildLoginNotificationEmailText({ loginDateTime, ipAddress }),
+  //   html: buildLoginNotificationEmailHtml({ loginDateTime, ipAddress }),
+  // }).catch((error) => {
+  //   console.error("Failed to send login notification email", error);
+  // });
+
   return {
     accessToken,
     refreshToken,
