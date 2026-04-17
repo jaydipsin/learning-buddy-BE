@@ -1,18 +1,33 @@
+import { NextFunction, Request, Response } from "express";
 import { getUserDataById } from "../helper/data-retrive.js";
-import { generateError } from "../helper/generate-error.js";
+import { ApiError } from "../utils/ApiError.js";
+import { Groq } from "groq-sdk/client.js";
 
-export const chatWithAIMentor = async (req, res, next) => {
-  try {
-    const userId = req.user.id;
+const groq = new Groq();
 
-    const usertData = await getUserDataById(userId);
-    if (!usertData) {
-      res.status(404).json({ message: "User not found" });
-    }
+export const chatWithAIMentor = async (
+  req: Request,
+  res: Response,
+  next: NextFunction,
+) => {
+  const userId = req.user._id;
 
-    
-
-  } catch (error) {
-    generateError(error.message, error.status || 500, next);
+  const usertData = await getUserDataById(userId);
+  if (!usertData) {
+    return next(new ApiError("User not found", 404));
   }
 };
+
+const chatCompletion = await groq.chat.completions.create({
+  messages: [
+    {
+      role: "user",
+      content: "Your message",
+    },
+  ],
+  model: process.env.CHAT_MODEL || "gpt-4o",
+
+  temperature: 0.7,
+  max_tokens: 1000,
+  top_p: 0.9,
+});

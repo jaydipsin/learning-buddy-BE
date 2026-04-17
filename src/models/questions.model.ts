@@ -22,6 +22,16 @@ const questionSchema = new mongoose.Schema(
       index: true,
     },
 
+    subject: {
+      type: String,
+      index: true,
+    },
+
+    course: {
+      type: String,
+      index: true,
+    },
+
     difficulty: {
       type: String,
       enum: ["easy", "medium", "hard"],
@@ -64,6 +74,11 @@ const questionSchema = new mongoose.Schema(
     usageCount: {
       type: Number,
       default: 0,
+    },
+    status: {
+      type: String,
+      enum: ["active", "inactive", "archived"],
+      default: "active",
     },
   },
   { timestamps: true },
