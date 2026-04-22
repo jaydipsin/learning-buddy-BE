@@ -26,6 +26,9 @@ export const registerSchema = z
       .optional(),
 
     course: z.string().min(1, "Course is required"),
+    subjects: z
+      .array(z.object({ _id: z.string().optional(), name: z.string() }))
+      .optional(),
 
     role: z.enum(ALLOWED_ROLES, {
       message: "Invalid role",

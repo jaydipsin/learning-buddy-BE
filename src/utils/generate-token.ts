@@ -54,4 +54,10 @@ const generateAccessToken = (data: {
   return accessToken;
 };
 
-export { generateAccessToken, generateRefreshToken };
+const getUserFromToken = (token: string) => {
+  ensureSecrets();
+  const user = jwt.verify(token, JWT_ACCESS_SECRET_KEY) as IUser;
+  return user;
+}
+
+export { generateAccessToken, generateRefreshToken, getUserFromToken };

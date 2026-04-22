@@ -15,12 +15,9 @@ import { blacklistToken } from "../utils/token-blacklist.js";
 import { JwtPayload } from "../types/jwt.types.js";
 import Course from "../models/course.model.js";
 import { sendEmail } from "./email.service.js";
-import {
-  buildLoginNotificationEmailHtml,
-  buildLoginNotificationEmailText,
-  LOGIN_NOTIFICATION_EMAIL_SUBJECT,
-} from "../constants.js";
 import { LoginMetadata } from "../types/global.types.js";
+import mongoose from "mongoose";
+import Subject from "../models/subject.model.js";
 
 export const registerUserService = async (userData: IRegisterRequest) => {
   const user = await User.findOne({
@@ -39,6 +36,28 @@ export const registerUserService = async (userData: IRegisterRequest) => {
     course = await Course.create({ name: userData.course });
   }
 
+  let subjects = userData.subjects?.map((subject) => ({ ...subject }));
+
+  // Add the new subject to Subject collection if it doesn't exist
+  if (subjects) {
+    for (const subject of subjects) {
+      if (!subject._id) {
+        const existingSubject = await Subject.findOne({ name: subject.name });
+        if (!existingSubject) {
+          const newSubject = {
+            _id: new mongoose.Types.ObjectId().toHexString(),
+            name: subject.name,
+          };
+          await Subject.create(newSubject);
+          subjects.push(newSubject);
+          subject._id = newSubject._id; // Update the subject with the new _id
+        } else {
+          subject._id = existingSubject._id.toHexString(); // Use existing subject's _id
+        }
+      }
+    }
+  }
+
   const newUser = await User.create({
     userName: userData.userName,
     email: userData.email,
@@ -48,7 +67,7 @@ export const registerUserService = async (userData: IRegisterRequest) => {
     course: {
       _id: course._id,
       name: course.name,
-      subject: [],
+      subjects: subjects,
     },
     role: userData.role,
   });
