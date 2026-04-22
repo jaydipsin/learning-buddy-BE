@@ -1,3 +1,4 @@
+import { IUser } from "../models/user.model.js";
 import {
   USER_INTENT_KEYWORDS,
   USER_INTERACTION_INTENTS,
@@ -12,17 +13,19 @@ import {
  */
 
 export function generateSystemPrompt(
-  user,
+  user: IUser,
   intentData = null,
   performanceData = null,
 ) {
+
+  console.log("Generating system prompt with data:", user)
   // 1. Base Identity
   let prompt = `You are an expert AI mentor and educational assistant. Your role is to provide personalized guidance to students based on their profile and current needs.\n`;
   prompt += `You are currently talking to a ${user.role} named ${user.userName}.\n\n`;
 
   // 2. Core User Profile
   prompt += `### USER PROFILE\n`;
-  prompt += `- Enrolled Subjects: ${user.subjects.length > 0 ? user.subjects.join(", ") : "Not assigned yet"}\n`;
+  prompt += `- Enrolled Subjects: ${user.course?.subjects.length > 0 ? user.course.subjects.map((s) => s.name).join(", ") : "Not assigned yet"}\n`;
 
   // Inject additional data if you fetched it from other collections
   if (performanceData) {

@@ -1,7 +1,10 @@
 import { generateError } from "../helper/generate-error.js";
 import User from "../models/user.model.js";
 import dotenv from "dotenv";
-import { generateAccessToken } from "../utils/generate-token.js";
+import {
+  generateAccessToken,
+  getUserFromToken,
+} from "../utils/generate-token.js";
 import jwt from "jsonwebtoken";
 
 dotenv.config();
@@ -13,16 +16,13 @@ export const handleRefreshToken = async (req, res) => {
     if (!refreshToken) {
       generateError("Refresh token not found", 401);
     }
-    console.log("This is the step 1", refreshToken);
 
-    const user = jwt.verify(refreshToken, process.env.JWT_REFRESH_SECRET_KEY);
+    const user = getUserFromToken(refreshToken);
 
-    console.log("This is the step 2", user);
     if (!user) {
       generateError("Invalid refresh token", 401);
     }
 
-    console.log("This is the step 3");
     const dbUser = await User.findOne({ _id: user._id });
     console.log("This is the step 4");
 

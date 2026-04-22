@@ -8,6 +8,4 @@ export const getDashboardDataService = async (userId: string) => {
     return new ApiError("User not found", 404);
   }
 
-  
-
 };

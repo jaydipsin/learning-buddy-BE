@@ -15,7 +15,7 @@ export interface IUser {
   course: {
     _id: mongoose.Types.ObjectId;
     name: string;
-    subject: {
+    subjects: {
       _id: mongoose.Types.ObjectId;
       name: string;
     }[];
@@ -86,13 +86,12 @@ const userSchema = new mongoose.Schema(
         type: String,
         required: true,
       },
-      subject: {
+      subjects: {
         type: [
           {
             _id: {
               type: mongoose.Schema.Types.ObjectId,
               ref: "Subject",
-              required: true,
             },
             name: {
               type: String,
