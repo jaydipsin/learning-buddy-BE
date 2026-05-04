@@ -13,16 +13,17 @@ export interface IUser {
 
   // Updated course structure to match the new schema
   course: {
-    _id: mongoose.Types.ObjectId;
+    _id?: mongoose.Types.ObjectId;
     name: string;
     subjects: {
-      _id: mongoose.Types.ObjectId;
+      _id?: mongoose.Types.ObjectId;
       name: string;
     }[];
+    currentlyActive?: boolean;
   };
 
   role: "admin" | "teacher" | "student" | "parent";
-
+  themePreference?: "light" | "dark";
   progress?: {
     topicId: mongoose.Types.ObjectId;
     accuracy: number;
@@ -67,6 +68,11 @@ const userSchema = new mongoose.Schema(
       type: String,
       select: false,
     },
+    themePreference: {
+      type: String,
+      enum: ["light", "dark"],
+      default: "light",
+    },
     organizationName: {
       type: String,
       required: true,
@@ -80,7 +86,6 @@ const userSchema = new mongoose.Schema(
       _id: {
         type: mongoose.Schema.Types.ObjectId,
         ref: "Course",
-        required: true,
       },
       name: {
         type: String,

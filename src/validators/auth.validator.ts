@@ -25,10 +25,18 @@ export const registerSchema = z
       .regex(/^\d+$/, "Parent number must be numeric")
       .optional(),
 
-    course: z.string().min(1, "Course is required"),
-    subjects: z
-      .array(z.object({ _id: z.string().optional(), name: z.string() }))
-      .optional(),
+    course: z.object({
+      _id: z.string().optional(),
+      name: z.string().min(1, "Course name is required"), 
+      subjects: z
+        .array(
+          z.object({
+            _id: z.string().optional(),
+            name: z.string().min(1, "Subject name is required"),
+          }),
+        )
+        .min(1, "At least one subject is required"), 
+    }),
 
     role: z.enum(ALLOWED_ROLES, {
       message: "Invalid role",

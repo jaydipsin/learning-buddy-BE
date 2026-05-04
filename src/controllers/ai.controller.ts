@@ -6,6 +6,8 @@ import {
   generateIntentDataFromMessage,
   generateSystemPrompt,
 } from "../helper/prepare-system-prompt.js";
+import ChatSession from "../models/chat.model.js";
+import { createAndUpdateChatSessionService } from "../services/chat.service.js";
 
 const groq = new Groq();
 
@@ -19,37 +21,47 @@ export const chatWithAIMentor = async (
     body: req.body,
   });
   const userId = req.user._id;
-  const { message } = req.body;
+  const { message } = req.body; // The user's actual question
 
-  const usertData = await getUserDataById(userId);
-  if (!usertData) {
-    return next(new ApiError("User not found", 404));
-  }
+  const userData = await getUserDataById(userId);
+  if (!userData) return next(new ApiError("User not found", 404));
+
   const intentData = generateIntentDataFromMessage(
     message,
-    usertData.course?.subjects.map((s) => s.name),
+    userData.course?.subjects.map((s) => s.name),
   );
-
-  const userProgress = usertData.progress || {};
+  const systemPrompt = generateSystemPrompt(
+    userData,
+    intentData,
+    userData.progress,
+  );
+  const userProgress = userData.progress || {};
 
   // Chat with AI Mentor implementation
 
   const chatCompletion: any = await groq.chat.completions.create({
     messages: [
-      {
-        role: "user",
-        content: generateSystemPrompt(usertData, intentData, userProgress),
-      },
+      { role: "system", content: systemPrompt }, // The Identity and Context
+      { role: "user", content: message }, // The user's current message
     ],
     model: process.env.CHAT_MODEL || "gpt-4o",
-
     temperature: 0.7,
     max_tokens: 1000,
     top_p: 0.9,
   });
+
+  // Chat session start if not already active, else continue the session
+
+  createAndUpdateChatSessionService(
+    userId,
+    message,
+    userData.course._id,
+    chatCompletion.choices[0]?.message?.content || "",
+  );
+
   console.log(
     "Prompt ====== >:",
-    generateSystemPrompt(usertData, intentData, userProgress),
+    generateSystemPrompt(userData, intentData, userProgress),
   );
   console.log(
     "AI Mentor Response:",
