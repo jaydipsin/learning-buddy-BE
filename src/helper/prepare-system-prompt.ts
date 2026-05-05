@@ -1,5 +1,6 @@
 import { IUser } from "../models/user.model.js";
 import {
+  AGENT_IDENTITY,
   USER_INTENT_KEYWORDS,
   USER_INTERACTION_INTENTS,
 } from "../utils/constants.js";
@@ -17,15 +18,31 @@ export function generateSystemPrompt(
   intentData = null,
   performanceData = null,
 ) {
+  const PEDAGOGICAL_GUARDRAILS = `
+### PEDAGOGICAL PROTOCOL
+1. DETECT PROBLEM: If the user provides an MCQ or a numerical problem, DO NOT solve it immediately.
+2. CONCEPTUAL BRIDGE: Identify the core concept (e.g., "Projectile Motion" or "Article 21 of Constitution"). Explain this concept in 2 sentences.
+3. HINT-BASED GUIDANCE: Provide a "Method Hint" (e.g., "Try applying the Work-Energy Theorem here"). 
+4. THE "CRITICAL PAUSE": After giving the hint, ask the student: "Would you like to try the calculation now, or should I show you the first step?"
+5. LATEX ONLY: All formulas must be wrapped in LaTeX: $v = u + at$.
+`;
 
-  console.log("Generating system prompt with data:", user)
   // 1. Base Identity
-  let prompt = `You are an expert AI mentor and educational assistant. Your role is to provide personalized guidance to students based on their profile and current needs.\n`;
-  prompt += `You are currently talking to a ${user.role} named ${user.userName}.\n\n`;
+  // 1. Identity & Persona
+  let prompt = `YOUR IDENTITY:\n`;
+  prompt += `You are ${AGENT_IDENTITY.name}, the lead mentor at Learning Buddy. Your personality is ${AGENT_IDENTITY.personality}.\n`;
+  prompt += `Your tone should be ${AGENT_IDENTITY.style}\n\n`;
+
+  prompt += `USER CONTEXT:\n`;
+  prompt += `You are mentoring ${user.userName}, a ${user.role} enrolled in: ${user.course?.subjects.map((s) => s.name).join(", ") || "General Studies"}.\n`;
+
+  prompt += PEDAGOGICAL_GUARDRAILS; // Inject the pedagogical protocol into the system prompt
 
   // 2. Core User Profile
   prompt += `### USER PROFILE\n`;
   prompt += `- Enrolled Subjects: ${user.course?.subjects.length > 0 ? user.course.subjects.map((s) => s.name).join(", ") : "Not assigned yet"}\n`;
+
+  prompt += `### EXAM FOCUS: ${getExamSpecificInstructions(user.course.name && user.course.currentlyActive ? user.course.name : "")}\n`;
 
   // Inject additional data if you fetched it from other collections
   if (performanceData) {
@@ -66,7 +83,16 @@ export function generateSystemPrompt(
   return prompt;
 }
 
-function extractIntentFromMessage(message) {
+function getExamSpecificInstructions(courseType: string) {
+  const configs = {
+    JEE: "Focus on derivation, formula application, and shortcut tricks for speed.",
+    NEET: "Focus on NCERT-aligned facts, biological diagrams (described in text), and conceptual clarity.",
+    UPSC: "Focus on multi-dimensional analysis (Social, Political, Economic) and interlinking of topics.",
+  };
+  return configs[courseType] || "Provide general academic support.";
+}
+
+function extractIntentFromMessage(message: string) {
   const lowerCaseMessage = message.toLowerCase();
 
   for (const [intentType, keywords] of Object.entries(USER_INTENT_KEYWORDS)) {
@@ -78,9 +104,19 @@ function extractIntentFromMessage(message) {
   }
 }
 
-export function generateIntentDataFromMessage(message, userSubjects) {
-  const intentData = {
-    intentType: extractIntentFromMessage(message),
-    subject: null,
+export function generateIntentDataFromMessage(
+  message: string,
+  userSubjects: string[] = [],
+) {
+  const lowerMessage = message.toLowerCase();
+
+  // Find subject if mentioned
+  const foundSubject = userSubjects.find((s) =>
+    lowerMessage.includes(s.toLowerCase()),
+  );
+
+  return {
+    intentType: extractIntentFromMessage(message) || "general_chat",
+    subject: foundSubject || null,
   };
 }

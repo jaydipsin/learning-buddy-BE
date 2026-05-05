@@ -2,7 +2,7 @@ import {
   generateAccessToken,
   generateRefreshToken,
 } from "../utils/generate-token.js";
-import User, { IUser } from "../models/user.model.js";
+import User from "../models/user.model.js";
 import bcrypt from "bcrypt";
 import {
   ILoginRequest,
@@ -14,9 +14,7 @@ import jwt from "jsonwebtoken";
 import { blacklistToken } from "../utils/token-blacklist.js";
 import { JwtPayload } from "../types/jwt.types.js";
 import Course from "../models/course.model.js";
-import { sendEmail } from "./email.service.js";
 import { LoginMetadata } from "../types/global.types.js";
-import mongoose from "mongoose";
 import Subject from "../models/subject.model.js";
 
 export const registerUserService = async (userData: IRegisterRequest) => {
@@ -31,12 +29,15 @@ export const registerUserService = async (userData: IRegisterRequest) => {
 
   const hashPassword = await bcrypt.hash(userData.password, 10);
 
-  let course = await Course.findOne({ name: userData.course });
+  let course = await Course.findOne({ name: userData.course.name });
   if (!course) {
-    course = await Course.create({ name: userData.course });
+    course = await Course.create({ name: userData.course.name });
   }
 
-  let subjects = userData.subjects?.map((subject) => ({ ...subject }));
+  let subjects = userData.course.subjects?.map((subject) => ({
+    ...subject,
+    courseId: course._id.toHexString(),
+  }));
 
   // Add the new subject to Subject collection if it doesn't exist
   if (subjects) {
@@ -45,12 +46,12 @@ export const registerUserService = async (userData: IRegisterRequest) => {
         const existingSubject = await Subject.findOne({ name: subject.name });
         if (!existingSubject) {
           const newSubject = {
-            _id: new mongoose.Types.ObjectId().toHexString(),
             name: subject.name,
+            courseId: course._id.toHexString(),
           };
-          await Subject.create(newSubject);
+          const savedSubject =  await Subject.create(newSubject);
           subjects.push(newSubject);
-          subject._id = newSubject._id; // Update the subject with the new _id
+          subject._id = savedSubject._id.toHexString(); // Update the subject with the new _id
         } else {
           subject._id = existingSubject._id.toHexString(); // Use existing subject's _id
         }
@@ -100,11 +101,12 @@ export const loginUserService = async (
 
   const user = await User.findOne({ email }).select("+password");
 
+  console.log("User found:", user); // Debug log
+  console.log("User found:", email); // Debug log
   if (!user) {
     throw new ApiError("Invalid email or password", 401);
   }
 
-  console.log("User found:", user); // Debug log
   const isPasswordValid = await bcrypt.compare(
     password,
     user.password as string,
