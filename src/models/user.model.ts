@@ -11,6 +11,7 @@ export interface IUser {
   organizationName: string;
   parentNumber: string;
   streak?: number;
+  themePreference?: "light" | "dark"; 
 
   // Updated course structure to match the new schema
   course: {
