@@ -10,6 +10,7 @@ export interface IUser {
   resetToken?: string;
   organizationName: string;
   parentNumber: string;
+  streak?: number;
 
   // Updated course structure to match the new schema
   course: {
@@ -19,7 +20,8 @@ export interface IUser {
       _id: mongoose.Types.ObjectId;
       name: string;
     }[];
-  };
+    isCurrentlyActive?: boolean;
+  }[];
 
   role: "admin" | "teacher" | "student" | "parent";
 
@@ -31,6 +33,7 @@ export interface IUser {
     wrongAnswers: number;
     lastAttempted: Date;
   }[];
+  isPremium: boolean;
 
   createdAt?: Date;
   updatedAt?: Date;
@@ -76,7 +79,7 @@ const userSchema = new mongoose.Schema(
       type: String,
       required: true,
     },
-    course: {
+    course: [{
       _id: {
         type: mongoose.Schema.Types.ObjectId,
         ref: "Course",
@@ -85,6 +88,10 @@ const userSchema = new mongoose.Schema(
       name: {
         type: String,
         required: true,
+      },
+      isCurrentlyActive: {
+        type: Boolean,
+        default: false,
       },
       subjects: {
         type: [
@@ -101,7 +108,8 @@ const userSchema = new mongoose.Schema(
         ],
         default: [],
       },
-    },
+
+    }],
     progress: {
       type: [
         {
@@ -124,6 +132,14 @@ const userSchema = new mongoose.Schema(
       required: true,
       enum: ["admin", "teacher", "student", "parent"], // Example: restricts roles to specific values
       default: "student",
+    },
+    streak: {
+      type: Number,
+      default: 0,
+    },
+    isPremium: {
+      type: Boolean,
+      default: false,
     },
   },
   {

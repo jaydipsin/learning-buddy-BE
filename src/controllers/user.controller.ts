@@ -6,12 +6,29 @@ export const handleUserProfile = async (
   res: Response,
   next: NextFunction,
 ) => {
-  console.log(`User profile fetched for user `, req.user);
   const dbUser = await getUserProfileService(req.user._id);
-  res.status(200).json({
-    message: "User profile fetched successfully",
-    data: {
-      user: dbUser.toObject(),
-    },
-  });
+
+  const userData = {
+    id: dbUser._id,
+    userName: dbUser.userName,
+    email: dbUser.email,
+    organizationName: dbUser.organizationName,
+    parentNumber: dbUser.parentNumber,
+    role: dbUser.role,
+    themePreference: dbUser.themePreference,
+    course: dbUser.course?.map((course) => ({
+      id: course._id,
+      name: course.name,
+      isCurrentlyActive: course.isCurrentlyActive,
+      subjects: course.subjects.map((subject) => ({
+        id: subject._id,
+        name: subject.name,
+      })),
+    })),
+    streak: dbUser.streak,
+    isPremium: dbUser.isPremium,
+  }
+
+
+  res.status(200).json(userData);
 };
