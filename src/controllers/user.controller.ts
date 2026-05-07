@@ -15,7 +15,6 @@ export const handleUserProfile = async (
     organizationName: dbUser.organizationName,
     parentNumber: dbUser.parentNumber,
     role: dbUser.role,
-    themePreference: dbUser.themePreference,
     course: dbUser.course?.map((course) => ({
       id: course._id,
       name: course.name,

@@ -16,8 +16,9 @@ import { JwtPayload } from "../types/jwt.types.js";
 import Course from "../models/course.model.js";
 import { LoginMetadata } from "../types/global.types.js";
 import Subject from "../models/subject.model.js";
+import { IAuthResponse, IUserProfile } from "../types/auth.type.js";
 
-export const registerUserService = async (userData: IRegisterRequest) => {
+export const registerUserService = async (userData: IRegisterRequest): Promise<IAuthResponse> => {
   const user = await User.findOne({
     $or: [{ email: userData.email }, { userName: userData.userName }],
   });
@@ -65,13 +66,20 @@ export const registerUserService = async (userData: IRegisterRequest) => {
     password: hashPassword,
     organizationName: userData.organizationName,
     parentNumber: userData.parentNumber,
-    course: {
-      _id: course._id,
-      name: course.name,
-      subjects: subjects,
-    },
+    course: [
+      {
+        _id: course._id,
+        name: course.name,
+        subjects: subjects,
+        isCurrentlyActive: true,
+      },
+    ],
     role: userData.role,
   });
+
+  if (!newUser) {
+    throw new ApiError("Failed to create user", 500);
+  }
 
   const refreshToken = generateRefreshToken({
     _id: newUser._id,
@@ -87,16 +95,30 @@ export const registerUserService = async (userData: IRegisterRequest) => {
   newUser.refreshToken = refreshToken;
   await newUser.save();
 
+  const userResponse: IUserProfile = {
+    _id: newUser._id,
+    email: newUser.email,
+    userName: newUser.userName,
+    organizationName: newUser.organizationName,
+    parentNumber: newUser.parentNumber,
+    course: newUser.course,
+    streak: newUser.streak,
+    role: newUser.role,
+    isPremium: newUser.isPremium,
+  }
+
   return {
     accessToken,
     refreshToken,
+    message: "User created successfully",
+    userData: userResponse,
   };
 };
 
 export const loginUserService = async (
   userData: ILoginRequest,
   metadata?: LoginMetadata,
-) => {
+): Promise<IAuthResponse> => {
   const { email, password } = userData;
 
   const user = await User.findOne({ email }).select("+password");
@@ -133,9 +155,23 @@ export const loginUserService = async (
   //   console.error("Failed to send login notification email", error);
   // });
 
+  const userResponse: IUserProfile = {
+    _id: user._id,
+    email: user.email,
+    userName: user.userName,
+    organizationName: user.organizationName,
+    parentNumber: user.parentNumber,
+    course: user.course,
+    streak: user.streak,
+    role: user.role,
+    isPremium: user.isPremium,
+  }
+
   return {
     accessToken,
+    userData: userResponse,
     refreshToken,
+    message: "User logged in successfully",
   };
 };
 
