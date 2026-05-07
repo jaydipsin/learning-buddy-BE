@@ -21,7 +21,7 @@ export const handleRegister = async (req: Request, res: Response) => {
   if (!tokens) {
     throw new ApiError("User registration failed", 500);
   }
-  const { accessToken, refreshToken } = tokens;
+  const { accessToken, userData, refreshToken } = tokens;
 
   res.cookie("refreshToken", refreshToken, cookiesConfigration);
 
@@ -29,17 +29,18 @@ export const handleRegister = async (req: Request, res: Response) => {
     message: "User created successfully",
     data: {
       accessToken,
+      userData
     },
   });
 };
 
 export const handleLogin = async (req: Request, res: Response) => {
-  
+
   const user = await loginUserService(req.body, { ipAddress: getClientIpAddress(req) });
   if (!user) {
     throw new ApiError("User login failed", 500);
   }
-  const { accessToken, refreshToken } = user;
+  const { accessToken, refreshToken, userData } = user;
 
   res.cookie("refreshToken", refreshToken, cookiesConfigration);
 
@@ -47,6 +48,7 @@ export const handleLogin = async (req: Request, res: Response) => {
     message: "Login successful",
     data: {
       accessToken,
+      userData
     },
   });
 };
@@ -65,4 +67,4 @@ export const handleLogout = async (req: Request, res: Response) => {
   return res.status(200).json({ message: "Logout successful" });
 };
 
-export const handleForgotPassword = async (req: Request, res: Response) => {};
+export const handleForgotPassword = async (req: Request, res: Response) => { };

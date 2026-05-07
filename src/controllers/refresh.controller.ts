@@ -5,7 +5,6 @@ import {
   generateAccessToken,
   getUserFromToken,
 } from "../utils/generate-token.js";
-import jwt from "jsonwebtoken";
 
 dotenv.config();
 
