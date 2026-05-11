@@ -8,6 +8,8 @@ import {
 } from "../helper/prepare-system-prompt.js";
 import ChatSession from "../models/chat.model.js";
 import { createAndUpdateChatSessionService } from "../services/chat.service.js";
+import Subject from "../models/subject.model.js";
+import Course from "../models/course.model.js";
 
 const groq = new Groq();
 
@@ -26,12 +28,20 @@ export const chatWithAIMentor = async (
   const userData = await getUserDataById(userId);
   if (!userData) return next(new ApiError("User not found", 404));
 
+  const activeCourse = await Course.findById(userData.activeCourse);
+  if (!activeCourse) return next(new ApiError("Active course not found", 404));
+
+  const userSubjects = await Subject.find({ courseId: activeCourse._id });
+
+
   const intentData = generateIntentDataFromMessage(
     message,
-    userData.course?.subjects.map((s) => s.name),
+    userSubjects.map((s) => s.name),
   );
   const systemPrompt = generateSystemPrompt(
     userData,
+    activeCourse,
+    userSubjects,
     intentData,
     userData.progress,
   );
@@ -52,17 +62,14 @@ export const chatWithAIMentor = async (
 
   // Chat session start if not already active, else continue the session
 
-  createAndUpdateChatSessionService(
+    createAndUpdateChatSessionService(
     userId,
     message,
-    userData.course._id,
+    userData.activeCourse,
     chatCompletion.choices[0]?.message?.content || "",
   );
 
-  console.log(
-    "Prompt ====== >:",
-    generateSystemPrompt(userData, intentData, userProgress),
-  );
+  console.log("Prompt ====== >:", systemPrompt);
   console.log(
     "AI Mentor Response:",
     chatCompletion.choices[0]?.message?.content || "",

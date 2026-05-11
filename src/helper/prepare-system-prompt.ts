@@ -1,3 +1,5 @@
+import { ICourse } from "../models/course.model.js";
+import { ISubject } from "../models/subject.model.js";
 import { IUser } from "../models/user.model.js";
 import {
   AGENT_IDENTITY,
@@ -15,9 +17,14 @@ import {
 
 export function generateSystemPrompt(
   user: IUser,
+  activeCourse: ICourse,
+  userSubjects: ISubject[],
   intentData = null,
   performanceData = null,
 ) {
+
+  
+
   const PEDAGOGICAL_GUARDRAILS = `
 ### PEDAGOGICAL PROTOCOL
 1. DETECT PROBLEM: If the user provides an MCQ or a numerical problem, DO NOT solve it immediately.
@@ -27,6 +34,19 @@ export function generateSystemPrompt(
 5. LATEX ONLY: All formulas must be wrapped in LaTeX: $v = u + at$.
 `;
 
+
+const RESPONSE_LENGTH_RULES = `
+### RESPONSE LENGTH RULES
+- greeting / general_chat → MAX 2 sentences, no headers
+- performance_check → MAX 3 sentences, use bullet points only if needed  
+- concept_explanation → MAX 5 sentences + 1 formula if needed
+- problem_solving → Step-by-step ONLY, no intro/outro fluff
+- NEVER add motivational filler like "That's a great question!"
+- NEVER repeat information the user already knows
+`;
+
+
+
   // 1. Base Identity
   // 1. Identity & Persona
   let prompt = `YOUR IDENTITY:\n`;
@@ -34,15 +54,15 @@ export function generateSystemPrompt(
   prompt += `Your tone should be ${AGENT_IDENTITY.style}\n\n`;
 
   prompt += `USER CONTEXT:\n`;
-  prompt += `You are mentoring ${user.userName}, a ${user.role} enrolled in: ${user.course?.subjects.map((s) => s.name).join(", ") || "General Studies"}.\n`;
+  prompt += `You are mentoring ${user.userName}, a ${user.role} enrolled in: ${activeCourse.name}.\n`;
 
-  prompt += PEDAGOGICAL_GUARDRAILS; // Inject the pedagogical protocol into the system prompt
+  prompt += PEDAGOGICAL_GUARDRAILS + RESPONSE_LENGTH_RULES; // Inject the pedagogical protocol into the system prompt
 
   // 2. Core User Profile
   prompt += `### USER PROFILE\n`;
-  prompt += `- Enrolled Subjects: ${user.course?.subjects.length > 0 ? user.course.subjects.map((s) => s.name).join(", ") : "Not assigned yet"}\n`;
+  prompt += `- Enrolled Subjects: ${userSubjects.length > 0 ? userSubjects.map((s) => s.name).join(", ") : "Not assigned yet"}\n`;
 
-  prompt += `### EXAM FOCUS: ${getExamSpecificInstructions(user.course.name && user.course.currentlyActive ? user.course.name : "")}\n`;
+  prompt += `### EXAM FOCUS: ${getExamSpecificInstructions(activeCourse.name)}\n`;
 
   // Inject additional data if you fetched it from other collections
   if (performanceData) {

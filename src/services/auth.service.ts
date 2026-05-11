@@ -17,6 +17,7 @@ import Course from "../models/course.model.js";
 import { LoginMetadata } from "../types/global.types.js";
 import Subject from "../models/subject.model.js";
 import { IAuthResponse, IUserProfile } from "../types/auth.type.js";
+import mongoose from "mongoose";
 
 export const registerUserService = async (userData: IRegisterRequest): Promise<IAuthResponse> => {
   const user = await User.findOne({
@@ -30,52 +31,26 @@ export const registerUserService = async (userData: IRegisterRequest): Promise<I
 
   const hashPassword = await bcrypt.hash(userData.password, 10);
 
-  let course = await Course.findOne({ name: userData.course.name });
-  if (!course) {
-    course = await Course.create({ name: userData.course.name });
-  }
-
-  let subjects = userData.course.subjects?.map((subject) => ({
-    ...subject,
-    courseId: course._id.toHexString(),
+  const courseIds = await Promise.all(userData.course.map(async (courseId: string) => {
+    const existingCourse = await Course.findOne({ _id: courseId });
+    return existingCourse?._id;
   }));
-
-  // Add the new subject to Subject collection if it doesn't exist
-  if (subjects) {
-    for (const subject of subjects) {
-      if (!subject._id) {
-        const existingSubject = await Subject.findOne({ name: subject.name });
-        if (!existingSubject) {
-          const newSubject = {
-            name: subject.name,
-            courseId: course._id.toHexString(),
-          };
-          const savedSubject =  await Subject.create(newSubject);
-          subjects.push(newSubject);
-          subject._id = savedSubject._id.toHexString(); // Update the subject with the new _id
-        } else {
-          subject._id = existingSubject._id.toHexString(); // Use existing subject's _id
-        }
-      }
-    }
-  }
-
+  console.log("courseIds", courseIds);
+  const filteredCourseIds = courseIds.filter((courseId: mongoose.Types.ObjectId | undefined) => courseId !== undefined);
+  console.log("filteredCourseIds", filteredCourseIds);
   const newUser = await User.create({
     userName: userData.userName,
     email: userData.email,
     password: hashPassword,
     organizationName: userData.organizationName,
-    parentNumber: userData.parentNumber,
-    course: [
-      {
-        _id: course._id,
-        name: course.name,
-        subjects: subjects,
-        isCurrentlyActive: true,
-      },
-    ],
+    parentEmail: userData.parentEmail,
+    course: filteredCourseIds,
+    activeCourse: filteredCourseIds[0],
     role: userData.role,
   });
+
+  console.log("New user created:", newUser);
+
 
   if (!newUser) {
     throw new ApiError("Failed to create user", 500);
@@ -100,10 +75,11 @@ export const registerUserService = async (userData: IRegisterRequest): Promise<I
     email: newUser.email,
     userName: newUser.userName,
     organizationName: newUser.organizationName,
-    parentNumber: newUser.parentNumber,
+    parentEmail: newUser.parentEmail,
     course: newUser.course,
     streak: newUser.streak,
     role: newUser.role,
+    activeCourse: newUser.activeCourse,
     isPremium: newUser.isPremium,
   }
 
@@ -160,9 +136,10 @@ export const loginUserService = async (
     email: user.email,
     userName: user.userName,
     organizationName: user.organizationName,
-    parentNumber: user.parentNumber,
+    parentEmail: user.parentEmail,
     course: user.course,
     streak: user.streak,
+    activeCourse: user.activeCourse,
     role: user.role,
     isPremium: user.isPremium,
   }

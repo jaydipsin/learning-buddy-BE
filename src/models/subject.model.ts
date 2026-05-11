@@ -16,6 +16,11 @@ const subjectSchema = new mongoose.Schema(
   { timestamps: true },
 );
 
+export interface ISubject extends mongoose.Document {
+  name: string;
+  courseId: mongoose.Types.ObjectId;
+}
+
 const Subject = mongoose.model("Subject", subjectSchema);
 
 export default Subject;
