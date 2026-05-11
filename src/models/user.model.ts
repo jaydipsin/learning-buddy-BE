@@ -1,5 +1,4 @@
 import mongoose from "mongoose";
-import { email, optional } from "zod";
 
 export interface IUser {
   _id: mongoose.Types.ObjectId;
@@ -9,19 +8,12 @@ export interface IUser {
   refreshToken?: string;
   resetToken?: string;
   organizationName: string;
-  parentNumber: string;
+  parentEmail: string;
   streak?: number;
 
   // Updated course structure to match the new schema
-  course: {
-    _id: mongoose.Types.ObjectId;
-    name: string;
-    subjects: {
-      _id: mongoose.Types.ObjectId;
-      name: string;
-    }[];
-    isCurrentlyActive: boolean;
-  }[];
+  course: mongoose.Types.ObjectId[];
+  activeCourse: mongoose.Types.ObjectId;
 
   role: "admin" | "teacher" | "student" | "parent";
   progress?: {
@@ -71,43 +63,21 @@ const userSchema = new mongoose.Schema(
     },
     organizationName: {
       type: String,
-      required: true,
       trim: true,
     },
-    parentNumber: {
+    parentEmail: {
       type: String,
-      required: true,
     },
-    course: [{
-      _id: {
+    course: [
+      {
         type: mongoose.Schema.Types.ObjectId,
         ref: "Course",
-      },
-      name: {
-        type: String,
-        required: true,
-      },
-      isCurrentlyActive: {
-        type: Boolean,
-        default: false,
-      },
-      subjects: {
-        type: [
-          {
-            _id: {
-              type: mongoose.Schema.Types.ObjectId,
-              ref: "Subject",
-            },
-            name: {
-              type: String,
-              required: true,
-            },
-          },
-        ],
-        default: [],
-      },
-
-    }],
+      }
+    ],
+    activeCourse: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "Course",
+    },
     progress: {
       type: [
         {

@@ -7,6 +7,10 @@ const courseSchema = new mongoose.Schema(
   { timestamps: true },
 );
 
-const Course = mongoose.model("Course", courseSchema);
+export interface ICourse extends mongoose.Document {
+  name: string;
+}
+
+const Course = mongoose.model<ICourse>("Course", courseSchema);
 
 export default Course;

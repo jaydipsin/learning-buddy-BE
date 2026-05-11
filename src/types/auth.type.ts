@@ -1,21 +1,14 @@
 import { Types } from "mongoose";
 
 export interface IUserProfile {
-  _id: Types.ObjectId ;
+  _id: Types.ObjectId;
   email: string;
   userName: string;
   organizationName?: string;
-  parentNumber?: string;
+  parentEmail?: string;
   role: 'admin' | 'teacher' | 'student' | 'parent';
-  course: {
-    _id: Types.ObjectId;
-    name: string;
-    isCurrentlyActive: boolean;
-    subjects: {
-      _id: Types.ObjectId;
-      name: string;
-    }[];
-  }[];
+  course: Types.ObjectId[];
+  activeCourse: Types.ObjectId | null;
   streak: number;
   isPremium: boolean;
 }
