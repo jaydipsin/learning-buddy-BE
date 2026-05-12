@@ -49,36 +49,51 @@ export const chatWithAIMentor = async (
 
   // Chat with AI Mentor implementation
 
-  const chatCompletion: any = await groq.chat.completions.create({
+  const stream: any = await groq.chat.completions.create({
     messages: [
       { role: "system", content: systemPrompt }, // The Identity and Context
       { role: "user", content: message }, // The user's current message
     ],
     model: process.env.CHAT_MODEL || "gpt-4o",
-    temperature: 0.7,
-    max_tokens: 1000,
-    top_p: 0.9,
+    temperature: 1,
+    max_completion_tokens: 1024,
+    top_p: 1,
+    stream: true,
+    stop: null
   });
 
   // Chat session start if not already active, else continue the session
 
-    createAndUpdateChatSessionService(
-    userId,
-    message,
-    userData.activeCourse,
-    chatCompletion.choices[0]?.message?.content || "",
-  );
+  // createAndUpdateChatSessionService(
+  //   userId,
+  //   message,
+  //   userData.activeCourse,
+  //   stream.choices[0]?.message?.content || "",
+  // );
 
-  console.log("Prompt ====== >:", systemPrompt);
-  console.log(
-    "AI Mentor Response:",
-    chatCompletion.choices[0]?.message?.content || "",
-  );
 
-  res.status(200).json({
-    message: "AI Mentor response generated successfully",
-    data: {
-      response: chatCompletion.choices[0]?.message?.content || "",
-    },
+  res.setHeader("Content-Type", "text/event-stream");
+  res.setHeader("Cache-Control", "no-cache");
+  res.setHeader("Connection", "keep-alive");
+  // res.setHeader("X-Accel-Buffering", "no");
+  // res.setHeader("Content-Encoding", "none");
+
+  let responseText = ''
+  for await (const chunk of stream) {
+    const text = chunk.choices[0]?.delta?.content || "";
+    responseText += text
+    res.write(text);
+  }
+  console.log("Chat with AI Mentor response received:", {
+    user: req.user,
+    body: req.body,
+    responseText,
   });
+  // const chatSession = await createAndUpdateChatSessionService(
+  //   userId,
+  //   message,
+  //   userData.activeCourse,
+  //   responseText,
+  // );
+  res.end();
 };
