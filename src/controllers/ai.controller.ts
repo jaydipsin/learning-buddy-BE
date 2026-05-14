@@ -75,10 +75,13 @@ export const chatWithAIMentor = async (
   res.setHeader("Content-Type", "text/event-stream");
   res.setHeader("Cache-Control", "no-cache");
   res.setHeader("Connection", "keep-alive");
-  // res.setHeader("X-Accel-Buffering", "no");
+  res.setHeader("X-Accel-Buffering", "no");
   // res.setHeader("Content-Encoding", "none");
 
   let responseText = ''
+  const keepAlive = setInterval(() => {
+    res.write(': keep-alive ping\n\n');
+  }, 15000);
   for await (const chunk of stream) {
     const text = chunk.choices[0]?.delta?.content || "";
     responseText += text
@@ -89,11 +92,11 @@ export const chatWithAIMentor = async (
     body: req.body,
     responseText,
   });
-  // const chatSession = await createAndUpdateChatSessionService(
-  //   userId,
-  //   message,
-  //   userData.activeCourse,
-  //   responseText,
-  // );
+  const chatSession = await createAndUpdateChatSessionService(
+    userId,
+    message,
+    userData.activeCourse,
+    responseText,
+  );
   res.end();
 };

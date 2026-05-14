@@ -1,6 +1,5 @@
 import jwt from "jsonwebtoken";
 import { JWT_ACCESS_SECRET_KEY } from "../utils/global.config.js";
-import { generateError } from "../helper/generate-error.js";
 import { isTokenBlackListed } from "../utils/token-blacklist.js";
 import { NextFunction, Request, Response } from "express";
 import { ApiError } from "../utils/ApiError.js";
@@ -32,6 +31,5 @@ export const authMiddleware = (
     req.user = decode;
     next();
   } catch (error) {
-    next(error);
-  }
+next(new ApiError(error.message || "Invalid Token", 401));  }
 };

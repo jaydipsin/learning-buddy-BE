@@ -7,31 +7,41 @@ export const createAndUpdateChatSessionService = async (
   course: mongoose.Types.ObjectId,
   response: string,
 ) => {
-  const existingSession = await ChatSession.findOne({ userId, isActive: true });
-  const sessionId = existingSession ? existingSession._id : null;
+  // const existingSession = await ChatSession.findOne({ userId, isActive: true });
+  // const sessionId = existingSession ? existingSession._id : null;
 
-  const expiresAt = new Date(Date.now() + 60 * 60 * 1000); // 1 hour from now
-  if (sessionId) {
-    // Update existing session
-    console.log("Existing session updated:", sessionId);
-    return await ChatSession.updateOne(
-      { userId, _id: sessionId, isActive: true },
-      { 
-        $push: {
-          messages: [
+  const SESSION_DURATION = 60 * 60 * 1000;
+  const expiresAt = new Date(Date.now() + SESSION_DURATION);
+
+  const session = await ChatSession.findOneAndUpdate(
+    {
+      userId,
+      course, // Ensure we are chatting within the same course context
+      isActive: true
+    },
+    {
+      $push: {
+        messages: {
+          $each: [
             { role: "user", content: message },
             { role: "assistant", content: response || "" },
           ],
         },
-        expiresAt,
       },
-    );
-  } else {
+    },
+    {
+      new: true,
+    }
+  );
+  if (session) {
+    return session
+  }
+  else {
     // Create new session
     const newSession = new ChatSession({
       userId,
-      expiresAt,
       course,
+      expiresAt, // Set initial expiration
       messages: [
         { role: "user", content: message },
         { role: "assistant", content: response || "" },

@@ -1,4 +1,5 @@
 import mongoose from "mongoose";
+import Course from "./course.model.js";
 
 const chatSchema = new mongoose.Schema(
   {
@@ -7,13 +8,9 @@ const chatSchema = new mongoose.Schema(
       ref: "User",
       required: true,
     },
-    sessionId: {
-      type: String,
-      required: true,
-    },
     isActive: { type: Boolean, default: true },
     expiresAt: { type: Date, required: true, index: { expires: 0 } }, // TTL Index
-    courseType: {
+    course: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "Course",
       required: true,
@@ -38,5 +35,8 @@ const chatSchema = new mongoose.Schema(
   },
   { timestamps: true },
 );
+
+chatSchema.index({ userId: 1, isActive: 1, course: 1 })
+
 const ChatSession = mongoose.model("ChatSession", chatSchema);
 export default ChatSession;
