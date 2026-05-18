@@ -5,47 +5,47 @@ import {
   generateAccessToken,
   getUserFromToken,
 } from "../utils/generate-token.js";
+import { ApiError } from "../utils/ApiError.js";
+import { Request, Response } from "express";
 
 dotenv.config();
 
-export const handleRefreshToken = async (req, res) => {
-  try {
-    const refreshToken = req.cookies.refreshToken;
+export const handleRefreshToken = async (req: Request, res: Response) => {
+  console.log("This is the step 1");
+  const refreshToken = req.cookies.refreshToken;
+  console.log("This is the step 2", req.cookies.refreshToken);
 
-    if (!refreshToken) {
-      generateError("Refresh token not found", 401);
-    }
-
-    const user = getUserFromToken(refreshToken);
-
-    if (!user) {
-      generateError("Invalid refresh token", 401);
-    }
-
-    const dbUser = await User.findOne({ _id: user._id });
-    console.log("This is the step 4");
-
-    if (!dbUser) {
-      generateError("User not found", 404);
-    }
-
-    const isTokenExpired = checkRefreshExpired(dbUser);
-    if (isTokenExpired) {
-      dbUser.refreshToken = null;
-      await dbUser.save();
-      generateError("Refresh token has expired, please login again", 401);
-    }
-
-    const accessToken = generateAccessToken(user);
-    res.status(200).json({
-      message: "Access token refreshed successfully",
-      data: {
-        accessToken,
-      },
-    });
-  } catch (error) {
-    return res.status(500).json({ message: "Internal server error" });
+  if (!refreshToken) {
+    throw new ApiError("Refresh token missing", 400);
   }
+
+  const user = getUserFromToken(refreshToken);
+
+  if (!user) {
+    throw new ApiError("Invalid refresh token", 401);
+  }
+
+  const dbUser = await User.findOne({ _id: user._id });
+  console.log("This is the step 4");
+
+  if (!dbUser) {
+    throw new ApiError("User not found", 404);
+  }
+  console.log("This is the step 5");
+  const isTokenExpired = checkRefreshExpired(dbUser);
+  if (isTokenExpired) {
+    dbUser.refreshToken = null;
+    await dbUser.save();
+    throw new ApiError("Refresh token has expired, please login again", 401);
+  }
+  console.log("This is the step 6");
+  const accessToken = generateAccessToken(user);
+  res.status(200).json({
+    message: "Access token refreshed successfully",
+    data: {
+      accessToken,
+    },
+  });
 };
 
 const checkRefreshExpired = (user) => {
