@@ -22,9 +22,6 @@ export function generateSystemPrompt(
   intentData = null,
   performanceData = null,
 ) {
-
-  
-
   const PEDAGOGICAL_GUARDRAILS = `
 ### PEDAGOGICAL PROTOCOL
 1. DETECT PROBLEM: If the user provides an MCQ or a numerical problem, DO NOT solve it immediately.
@@ -34,8 +31,7 @@ export function generateSystemPrompt(
 5. LATEX ONLY: All formulas must be wrapped in LaTeX: $v = u + at$.
 `;
 
-
-const RESPONSE_LENGTH_RULES = `
+  const RESPONSE_LENGTH_RULES = `
 ### RESPONSE LENGTH RULES
 - greeting / general_chat → MAX 2 sentences, no headers
 - performance_check → MAX 3 sentences, use bullet points only if needed  
@@ -44,8 +40,6 @@ const RESPONSE_LENGTH_RULES = `
 - NEVER add motivational filler like "That's a great question!"
 - NEVER repeat information the user already knows
 `;
-
-
 
   // 1. Base Identity
   // 1. Identity & Persona
@@ -140,3 +134,60 @@ export function generateIntentDataFromMessage(
     subject: foundSubject || null,
   };
 }
+
+export const getQuestionGenerationPrompt = (params: {
+  examTarget: string;
+  difficultyLevel: string;
+  subject?: string;
+  topic?: string;
+  weakTopics?: string[];
+  pastMistakeType?: string;
+}) => `
+You are an elite, highly strict examiner for the ${params.examTarget} exam in India. 
+Your task is to generate ONE highly accurate, ${params.difficultyLevel} level multiple-choice question.
+
+CONTEXT:
+- Subject: ${params.subject || "Randomize based on exam"}
+- Topic: ${params.topic || "Randomize based on exam"}
+${params.weakTopics?.length ? `- The student specifically struggles with: ${params.weakTopics.join(", ")}. Integrate this concept if possible.` : ""}
+${params.pastMistakeType ? `- The student frequently makes ${params.pastMistakeType} errors. Design the distractors to test this exact weakness.` : ""}
+
+RULES FOR OPTIONS (SMART DISTRACTORS):
+You MUST generate exactly 4 options. One option must be mathematically/conceptually correct. The other three MUST be wrong options (distractors) engineered using these exact definitions:
+1. "calculation_error": The answer obtained if a student uses the right formula but makes a math error (forgets a square, drops a negative sign, miscalculates a fraction).
+2. "conceptual_error": The answer obtained if a student applies the completely wrong theory or formula.
+3. "trap_error": The answer obtained if a student fails to convert units, ignores a "NOT" in the question, or falls for a standard trick.
+
+OUTPUT FORMAT:
+You must output ONLY valid JSON. Absolutely NO markdown formatting, NO conversational text, and NO \`\`\`json wrappers. Just the raw JSON object.
+Use this exact schema:
+{
+  "questionText": "Clear, precise question text...",
+  "options": [
+    {
+      "text": "Option A text...",
+      "isCorrect": true,
+      "mistakeCategory": "none",
+      "explanation": "Detailed explanation of why this is correct."
+    },
+    {
+      "text": "Option B text...",
+      "isCorrect": false,
+      "mistakeCategory": "calculation_error",
+      "explanation": "If the student forgets to square the velocity, they get this answer."
+    },
+    {
+      "text": "Option C text...",
+      "isCorrect": false,
+      "mistakeCategory": "conceptual_error",
+      "explanation": "If the student uses the formula for momentum instead of kinetic energy, they get this."
+    },
+    {
+      "text": "Option D text...",
+      "isCorrect": false,
+      "mistakeCategory": "trap_error",
+      "explanation": "If the student fails to convert grams to kilograms, they get this."
+    }
+  ]
+}
+`;

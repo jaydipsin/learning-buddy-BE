@@ -17,12 +17,13 @@ export interface IUser {
 
   role: "admin" | "teacher" | "student" | "parent";
   progress?: {
-    topicId: mongoose.Types.ObjectId;
+    topicId: [mongoose.Types.ObjectId];
     accuracy: number;
     attempts: number;
     correctAnswers: number;
     wrongAnswers: number;
     lastAttempted: Date;
+    airRank?: number; // Optional field to store AI-generated rank for the topic
   }[];
   isPremium: boolean;
 
@@ -72,7 +73,7 @@ const userSchema = new mongoose.Schema(
       {
         type: mongoose.Schema.Types.ObjectId,
         ref: "Course",
-      }
+      },
     ],
     activeCourse: {
       type: mongoose.Schema.Types.ObjectId,
@@ -81,16 +82,27 @@ const userSchema = new mongoose.Schema(
     progress: {
       type: [
         {
-          topicId: {
-            type: mongoose.Schema.Types.ObjectId,
-            ref: "Topic",
-            required: true,
-          },
-          accuracy: { type: Number, default: 0 },
+          topicId: [
+            {
+              type: mongoose.Schema.Types.ObjectId,
+              ref: "Topic",
+              required: true,
+            },
+          ],
+          // --- Core Metrics ---
           attempts: { type: Number, default: 0 },
           correctAnswers: { type: Number, default: 0 },
           wrongAnswers: { type: Number, default: 0 },
+          accuracy: { type: Number, default: 0 }, // e.g., 75.5
           lastAttempted: { type: Date, default: Date.now },
+
+          // --- LLM Context Metrics (NEW) ---
+          // Track *why* they fail so Groq can generate better questions
+          mistakeBreakdown: {
+            calculationErrors: { type: Number, default: 0 },
+            conceptualErrors: { type: Number, default: 0 },
+            timeManagement: { type: Number, default: 0 }, // e.g., Unattempted due to time
+          },
         },
       ],
       default: [],
