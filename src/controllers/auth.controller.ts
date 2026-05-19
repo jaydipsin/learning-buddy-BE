@@ -24,38 +24,43 @@ export const handleRegister = async (req: Request, res: Response) => {
   const { accessToken, userData, refreshToken } = tokens;
 
   res.cookie("refreshToken", refreshToken, cookiesConfigration);
+  console.log("User registered successfully:", res.cookie); // Debug log
 
   return res.status(201).json({
     message: "User created successfully",
     data: {
       accessToken,
-      userData
+      userData,
     },
   });
 };
 
 export const handleLogin = async (req: Request, res: Response) => {
-
-  const user = await loginUserService(req.body, { ipAddress: getClientIpAddress(req) });
+  const user = await loginUserService(req.body, {
+    ipAddress: getClientIpAddress(req),
+  });
   if (!user) {
     throw new ApiError("User login failed", 500);
   }
   const { accessToken, refreshToken, userData } = user;
 
   res.cookie("refreshToken", refreshToken, cookiesConfigration);
+  console.log("User registered successfully:", res.cookie); // Debug log
 
   res.status(200).json({
     message: "Login successful",
     data: {
       accessToken,
-      userData
+      userData,
     },
   });
 };
 
 export const handleLogout = async (req: Request, res: Response) => {
   const authHeader = req.headers.authorization;
-
+  if (!authHeader || !authHeader.startsWith("Bearer ")) {
+    throw new ApiError("Authorization header missing or malformed", 400);
+  }
   const accessToken = authHeader.split(" ")[1];
 
   const refreshToken = req.cookies.refreshToken;
@@ -67,4 +72,4 @@ export const handleLogout = async (req: Request, res: Response) => {
   return res.status(200).json({ message: "Logout successful" });
 };
 
-export const handleForgotPassword = async (req: Request, res: Response) => { };
+export const handleForgotPassword = async (req: Request, res: Response) => {};
