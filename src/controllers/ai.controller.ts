@@ -13,6 +13,7 @@ import Subject from "../models/subject.model.js";
 import Course from "../models/course.model.js";
 import { QuestionGenerationPayload } from "../types/global.types.js";
 import { generateQuestionsFromAIService } from "../services/question-generation.service.js";
+import { generateMockTestService } from "../services/mock-test.service.js";
 
 const groq = new Groq();
 
@@ -102,19 +103,25 @@ export const chatWithAIMentor = async (
   res.end();
 };
 
-export const generateQuestionsFromAI = async (
+export const generateMockTest = async (
   req: Request,
   res: Response,
   next: NextFunction,
 ) => {
   const userId = req.user._id;
   const questionGenerationPayload: QuestionGenerationPayload = req.body;
+
   const questions = await generateQuestionsFromAIService(
     questionGenerationPayload,
     userId,
   );
 
-  const questionGenerationPrompt = getQuestionGenerationPrompt(questionGenerationPayload);
-  
-  res.json({ questions });
+  // Now generate MockTest
+
+  const generatedMockTest = await generateMockTestService(questions, userId);
+
+  res.status(200).json({
+    message: "Questions generated successfully",
+    data: generatedMockTest,
+  });
 };

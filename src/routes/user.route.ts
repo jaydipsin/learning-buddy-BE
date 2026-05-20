@@ -5,6 +5,6 @@ import { asyncHandler } from "../middlewares/async-handler,middleware.js";
 
 const router = express.Router();
 
-router.get("/profile", authMiddleware, asyncHandler(handleUserProfile));
+router.get("/profile", asyncHandler(handleUserProfile));
 
 export default router;
