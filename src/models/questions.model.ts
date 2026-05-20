@@ -14,7 +14,7 @@ const questionSchema = new mongoose.Schema(
         isCorrect: { type: Boolean, default: false },
         mistakeCategory: {
           type: String,
-          enum: ["calculation", "conceptual", "none"],
+          enum: ["calculation", "conceptual", "trap", "none"],
           default: "none",
         },
       },

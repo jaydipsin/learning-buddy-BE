@@ -152,41 +152,55 @@ CONTEXT:
 ${params.weakTopics?.length ? `- The student specifically struggles with: ${params.weakTopics.join(", ")}. Integrate this concept if possible.` : ""}
 ${params.pastMistakeType ? `- The student frequently makes ${params.pastMistakeType} errors. Design the distractors to test this exact weakness.` : ""}
 
+If multiple subjects are listed, choose one and set the "subject" field to that single subject.
+
 RULES FOR OPTIONS (SMART DISTRACTORS):
-You MUST generate exactly 4 options. One option must be mathematically/conceptually correct. The other three MUST be wrong options (distractors) engineered using these exact definitions:
-1. "calculation_error": The answer obtained if a student uses the right formula but makes a math error (forgets a square, drops a negative sign, miscalculates a fraction).
-2. "conceptual_error": The answer obtained if a student applies the completely wrong theory or formula.
-3. "trap_error": The answer obtained if a student fails to convert units, ignores a "NOT" in the question, or falls for a standard trick.
+You MUST generate exactly 4 options.
+- Exactly one option must be correct (isCorrect: true).
+- Wrong options must use mistakeCategory values "calculation", "conceptual", and "trap" (one each).
+- The correct option must use mistakeCategory "none".
+- Shuffle the option order; do not always place the correct answer in the same position.
+
+DIAGRAM RULES:
+- If no diagram is needed, set diagramType to "none" and set diagramUrl and diagramDescription to null.
 
 OUTPUT FORMAT:
 You must output ONLY valid JSON. Absolutely NO markdown formatting, NO conversational text, and NO \`\`\`json wrappers. Just the raw JSON object.
 Use this exact schema:
 {
-  "questionText": "Clear, precise question text...",
+  "text": "Clear, precise question text...",
+  "explanation": "Brief explanation for the correct answer.",
+  "subject": "Subject name...",
+  "topic": "Topic name or null if not specific...",
+  "difficulty": "easy|medium|hard",
+  "source": "LLM",
+  "diagramType": "none|image|described",
+  "diagramUrl": null,
+  "diagramDescription": null,
   "options": [
     {
-      "text": "Option A text...",
+      "text": "Option text...",
       "isCorrect": true,
       "mistakeCategory": "none",
-      "explanation": "Detailed explanation of why this is correct."
+      "explanation": "Why this option is correct."
     },
     {
-      "text": "Option B text...",
+      "text": "Option text...",
       "isCorrect": false,
-      "mistakeCategory": "calculation_error",
-      "explanation": "If the student forgets to square the velocity, they get this answer."
+      "mistakeCategory": "calculation",
+      "explanation": "Why a calculation error leads to this option."
     },
     {
-      "text": "Option C text...",
+      "text": "Option text...",
       "isCorrect": false,
-      "mistakeCategory": "conceptual_error",
-      "explanation": "If the student uses the formula for momentum instead of kinetic energy, they get this."
+      "mistakeCategory": "conceptual",
+      "explanation": "Why a conceptual error leads to this option."
     },
     {
-      "text": "Option D text...",
+      "text": "Option text...",
       "isCorrect": false,
-      "mistakeCategory": "trap_error",
-      "explanation": "If the student fails to convert grams to kilograms, they get this."
+      "mistakeCategory": "trap",
+      "explanation": "Why a trap (units/wording) leads to this option."
     }
   ]
 }

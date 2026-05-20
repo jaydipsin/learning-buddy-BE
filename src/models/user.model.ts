@@ -17,12 +17,13 @@ export interface IUser {
 
   role: "admin" | "teacher" | "student" | "parent";
   progress?: {
-    topicId: [mongoose.Types.ObjectId];
     accuracy: number;
     attempts: number;
     correctAnswers: number;
     wrongAnswers: number;
     lastAttempted: Date;
+    weakTopics?: string[]; 
+    pastMistakeTypes?: string[]; // NEW: To track the types of mistakes for better question generation
     airRank?: number; // Optional field to store AI-generated rank for the topic
   }[];
   isPremium: boolean;
@@ -82,13 +83,7 @@ const userSchema = new mongoose.Schema(
     progress: {
       type: [
         {
-          topicId: [
-            {
-              type: mongoose.Schema.Types.ObjectId,
-              ref: "Topic",
-              required: true,
-            },
-          ],
+         
           // --- Core Metrics ---
           attempts: { type: Number, default: 0 },
           correctAnswers: { type: Number, default: 0 },

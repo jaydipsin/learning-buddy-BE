@@ -39,3 +39,29 @@ export type QuestionGenerationPayload = {
     pastMistakeTypes?: "calculation" | "conceptual" | "time_management";
   };
 };
+
+export type GeneratedQuestionMistakeCategory =
+  | "none"
+  | "calculation"
+  | "conceptual"
+  | "trap";
+
+export type GeneratedQuestionOption = {
+  text: string;
+  isCorrect: boolean;
+  mistakeCategory: GeneratedQuestionMistakeCategory;
+  explanation: string;
+};
+
+export type GeneratedQuestion = {
+  text: string;
+  explanation: string;
+  subject: string;
+  topic?: string | null;
+  difficulty: "easy" | "medium" | "hard";
+  source: "LLM";
+  diagramType: "none" | "image" | "described";
+  diagramUrl?: string | null;
+  diagramDescription?: string | null;
+  options: GeneratedQuestionOption[];
+};
