@@ -5,15 +5,24 @@ import { Groq } from "groq-sdk/client.js";
 import {
   generateIntentDataFromMessage,
   generateSystemPrompt,
-  getQuestionGenerationPrompt,
+  getBatchQuestionGenerationPrompt,
 } from "../helper/prepare-system-prompt.js";
 import ChatSession from "../models/chat.model.js";
 import { createAndUpdateChatSessionService } from "../services/chat.service.js";
 import Subject from "../models/subject.model.js";
 import Course from "../models/course.model.js";
-import { QuestionGenerationPayload } from "../types/global.types.js";
-import { generateQuestionsFromAIService } from "../services/question-generation.service.js";
-import { generateMockTestService } from "../services/mock-test.service.js";
+import {
+  GeneratedQuestion,
+  QuestionGenerationPayload,
+} from "../types/global.types.js";
+import {
+  generateQuestionsForSubjectService,
+  EXAM_BLUEPRINTS,
+} from "../services/question-generation.service.js";
+import {
+  createEmptyMockTestService,
+  appendQuestionsToMockTestService,
+} from "../services/mock-test.service.js";
 
 const groq = new Groq();
 
@@ -110,18 +119,54 @@ export const generateMockTest = async (
 ) => {
   const userId = req.user._id;
   const questionGenerationPayload: QuestionGenerationPayload = req.body;
+  const blueprint = EXAM_BLUEPRINTS[questionGenerationPayload.examTarget];
 
-  const questions = await generateQuestionsFromAIService(
-    questionGenerationPayload,
-    userId,
-  );
+  if (!blueprint) {
+    return next(new ApiError("Invalid exam target", 400));
+  }
 
-  // Now generate MockTest
+  try {
+    // IMP: Setting this for SSE to send as chunk of question generated on frontend
+    res.setHeader("Content-Type", "text/event-stream");
+    res.setHeader("Cache-Control", "no-cache");
+    res.setHeader("Connection", "keep-alive");
+    // 1. Initialize an empty Mock Test document
+    const mockTest = await createEmptyMockTestService(userId);
+    let updatedMockTest = mockTest;
 
-  const generatedMockTest = await generateMockTestService(questions, userId);
+    const handleChunk = (questions: GeneratedQuestion[]) => {
+      // This function will be called with each chunk of generated questions
+      // You can choose to send this chunk immediately to the frontend via SSE
+      const chunkData = JSON.stringify(questions);
+      res.write(`data: ${chunkData}\n\n`); // Send chunk as SSE
+    };
 
-  res.status(200).json({
-    message: "Questions generated successfully",
-    data: generatedMockTest,
-  });
+    // 2. Sequentially process subjects to avoid rate limits
+    for (const subjectInfo of blueprint.subjects) {
+      console.log(`Starting generation for subject: ${subjectInfo.name}`);
+
+      // Generate questions sequentially within the subject
+      const subjectQuestions = await generateQuestionsForSubjectService(
+        subjectInfo.name,
+        subjectInfo.count,
+        questionGenerationPayload,
+        userId,
+        handleChunk, // Pass the chunk handler to receive generated questions in real-time
+      );
+
+      // 3. Incrementally append generated questions to the existing Mock Test
+      updatedMockTest =
+        (await appendQuestionsToMockTestService(
+          mockTest._id.toString(),
+          subjectQuestions,
+        )) || updatedMockTest;
+    }
+    res.write(`data: ${JSON.stringify({ status: "done" })}\n\n`);
+    res.end();
+  } catch (error: any) {
+    res.write(`data: ${JSON.stringify({ status: "done" })}\n\n`);
+    res.end();
+    console.error("Failed during sequential mock test generation:", error);
+    next(new ApiError(error.message || "Mock test generation failed", 500));
+  }
 };

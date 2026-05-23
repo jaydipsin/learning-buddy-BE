@@ -134,73 +134,79 @@ export function generateIntentDataFromMessage(
     subject: foundSubject || null,
   };
 }
-
-export const getQuestionGenerationPrompt = (params: {
+export const getBatchQuestionGenerationPrompt = (params: {
   examTarget: string;
   difficultyLevel: string;
+  questionCount: number;
   subject?: string;
   topic?: string;
   weakTopics?: string[];
   pastMistakeType?: string;
 }) => `
 You are an elite, highly strict examiner for the ${params.examTarget} exam in India. 
-Your task is to generate ONE highly accurate, ${params.difficultyLevel} level multiple-choice question.
+Your task is to generate EXACTLY ${params.questionCount} highly accurate, ${params.difficultyLevel} level multiple-choice questions.
 
 CONTEXT:
 - Subject: ${params.subject || "Randomize based on exam"}
 - Topic: ${params.topic || "Randomize based on exam"}
-${params.weakTopics?.length ? `- The student specifically struggles with: ${params.weakTopics.join(", ")}. Integrate this concept if possible.` : ""}
-${params.pastMistakeType ? `- The student frequently makes ${params.pastMistakeType} errors. Design the distractors to test this exact weakness.` : ""}
+${params.weakTopics?.length ? `- The student specifically struggles with: ${params.weakTopics.join(", ")}. Integrate these concepts across the generated batch if possible.` : ""}
+${params.pastMistakeType ? `- The student frequently makes ${params.pastMistakeType} errors. Ensure the distractors heavily test this exact weakness across multiple questions.` : ""}
 
-If multiple subjects are listed, choose one and set the "subject" field to that single subject.
+If multiple subjects are listed, choose one and set the "subject" field to that single subject. Ensure high mathematical and conceptual variety among the questions—do not repeat the exact same core concept or math pattern twice.
 
-RULES FOR OPTIONS (SMART DISTRACTORS):
-You MUST generate exactly 4 options.
-- Exactly one option must be correct (isCorrect: true).
-- Wrong options must use mistakeCategory values "calculation", "conceptual", and "trap" (one each).
-- The correct option must use mistakeCategory "none".
-- Shuffle the option order; do not always place the correct answer in the same position.
+CRITICAL RULES FOR OPTIONS (FATAL ERROR IF IGNORED):
+1. EXACTLY FOUR OPTIONS: Every single question in the batch MUST have an array of exactly 4 options. Never 3, never 5.
+2. SHUFFLE POSITION: You MUST randomize which index (0, 1, 2, or 3) holds the correct answer for each question. DO NOT always make the first option the correct one.
+3. CATEGORY DISTRIBUTION: The 4 options must contain EXACTLY ONE of each of these categories:
+   - 1 correct option ("mistakeCategory": "none", "isCorrect": true)
+   - 1 calculation error ("mistakeCategory": "calculation", "isCorrect": false)
+   - 1 conceptual error ("mistakeCategory": "conceptual", "isCorrect": false)
+   - 1 trap/reading error ("mistakeCategory": "trap", "isCorrect": false)
 
 DIAGRAM RULES:
 - If no diagram is needed, set diagramType to "none" and set diagramUrl and diagramDescription to null.
 
 OUTPUT FORMAT:
-You must output ONLY valid JSON. Absolutely NO markdown formatting, NO conversational text, and NO \`\`\`json wrappers. Just the raw JSON object.
-Use this exact schema:
+You must output ONLY valid JSON. Absolutely NO markdown formatting, NO conversational text, and NO \`\`\`json wrappers. 
+Use this exact schema (Note: the order of options below is just an example, YOU MUST SHUFFLE THEM for every generated question):
 {
-  "text": "Clear, precise question text...",
-  "explanation": "Brief explanation for the correct answer.",
-  "subject": "Subject name...",
-  "topic": "Topic name or null if not specific...",
-  "difficulty": "easy|medium|hard",
-  "source": "LLM",
-  "diagramType": "none|image|described",
-  "diagramUrl": null,
-  "diagramDescription": null,
-  "options": [
+  "questions": [
     {
-      "text": "Option text...",
-      "isCorrect": true,
-      "mistakeCategory": "none",
-      "explanation": "Why this option is correct."
-    },
-    {
-      "text": "Option text...",
-      "isCorrect": false,
-      "mistakeCategory": "calculation",
-      "explanation": "Why a calculation error leads to this option."
-    },
-    {
-      "text": "Option text...",
-      "isCorrect": false,
-      "mistakeCategory": "conceptual",
-      "explanation": "Why a conceptual error leads to this option."
-    },
-    {
-      "text": "Option text...",
-      "isCorrect": false,
-      "mistakeCategory": "trap",
-      "explanation": "Why a trap (units/wording) leads to this option."
+      "text": "Clear, precise question text...",
+      "explanation": "Brief explanation for the correct answer.",
+      "subject": "Subject name...",
+      "topic": "Topic name or null if not specific...",
+      "difficulty": "easy|medium|hard",
+      "source": "LLM",
+      "diagramType": "none|image|described",
+      "diagramUrl": null,
+      "diagramDescription": null,
+      "options": [
+        {
+          "text": "Distractor text...",
+          "isCorrect": false,
+          "mistakeCategory": "conceptual",
+          "explanation": "Why a conceptual error leads to this option."
+        },
+        {
+          "text": "Correct answer text...",
+          "isCorrect": true,
+          "mistakeCategory": "none",
+          "explanation": "Why this option is correct."
+        },
+        {
+          "text": "Distractor text...",
+          "isCorrect": false,
+          "mistakeCategory": "calculation",
+          "explanation": "Why a calculation error leads to this option."
+        },
+        {
+          "text": "Distractor text...",
+          "isCorrect": false,
+          "mistakeCategory": "trap",
+          "explanation": "Why a trap (units/wording) leads to this option."
+        }
+      ]
     }
   ]
 }
