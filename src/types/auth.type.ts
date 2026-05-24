@@ -10,6 +10,7 @@ export interface IUserProfile {
   course: Types.ObjectId[];
   activeCourse: Types.ObjectId | null;
   streak: number;
+  isUserVerified: boolean;
   isPremium: boolean;
 }
 
