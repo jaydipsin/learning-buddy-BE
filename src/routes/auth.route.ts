@@ -5,6 +5,7 @@ import {
   handleRegister,
   handleLogout,
   handleForgotPassword,
+  handleOtpVerification,
 } from "../controllers/auth.controller.js";
 import { handleRefreshToken } from "../controllers/refresh.controller.js";
 import { validate } from "../middlewares/validate.middleware.js";
@@ -26,5 +27,8 @@ router.get("", (req, res) => {
 // Renew Token
 
 router.get("/refresh", asyncHandler(handleRefreshToken));
+
+// Verify OTP
+router.post("/verify-otp", asyncHandler(handleOtpVerification))
 
 export default router;

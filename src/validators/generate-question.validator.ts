@@ -3,7 +3,7 @@ import { ta } from "zod/locales";
 
 // Shared common fields across all payload variants
 const basePayloadSchema = z.object({
-  targetExam: z.string().min(1, "Target exam is required"),
+  examTarget: z.string().min(1, "Target exam is required"),
   difficultyLevel: z.enum(["easy", "medium", "hard"]),
   pyqYear: z.number().int().min(2000).max(2026).optional(), // Dynamic up to current year
 });

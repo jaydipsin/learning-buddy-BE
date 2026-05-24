@@ -10,10 +10,11 @@ export interface IUser {
   organizationName: string;
   parentEmail: string;
   streak?: number;
-
+  isUserVerified: boolean;
   // Updated course structure to match the new schema
   course: mongoose.Types.ObjectId[];
   activeCourse: mongoose.Types.ObjectId;
+  hashedOtp?: string; // For storing the hashed OTP for email verification
 
   role: "admin" | "teacher" | "student" | "parent";
   progress?: {
@@ -48,6 +49,10 @@ const userSchema = new mongoose.Schema(
       trim: true,
       lowercase: true,
       match: [/^\S+@\S+\.\S+$/, "Please use a valid email address"],
+    },
+    isUserVerified: {
+      type: Boolean,
+      default: false,
     },
     password: {
       type: String,

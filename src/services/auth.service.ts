@@ -18,8 +18,17 @@ import { LoginMetadata } from "../types/global.types.js";
 import Subject from "../models/subject.model.js";
 import { IAuthResponse, IUserProfile } from "../types/auth.type.js";
 import mongoose from "mongoose";
+import crypto from "crypto";
+import otpModel from "../models/otp.model.js";
+import { sendOtpEmail } from "./email.service.js";
+import {
+  buildOtpVerificationEmailHtml,
+  OTP_VERIFICATION_EMAIL_SUBJECT,
+} from "../constants.js";
 
-export const registerUserService = async (userData: IRegisterRequest): Promise<IAuthResponse> => {
+export const registerUserService = async (
+  userData: IRegisterRequest,
+): Promise<Partial<IAuthResponse>> => {
   const user = await User.findOne({
     $or: [{ email: userData.email }, { userName: userData.userName }],
   });
@@ -31,12 +40,16 @@ export const registerUserService = async (userData: IRegisterRequest): Promise<I
 
   const hashPassword = await bcrypt.hash(userData.password, 10);
 
-  const courseIds = await Promise.all(userData.course.map(async (courseId: string) => {
-    const existingCourse = await Course.findOne({ _id: courseId });
-    return existingCourse?._id;
-  }));
+  const courseIds = await Promise.all(
+    userData.course.map(async (courseId: string) => {
+      const existingCourse = await Course.findOne({ _id: courseId });
+      return existingCourse?._id;
+    }),
+  );
   console.log("courseIds", courseIds);
-  const filteredCourseIds = courseIds.filter((courseId: mongoose.Types.ObjectId | undefined) => courseId !== undefined);
+  const filteredCourseIds = courseIds.filter(
+    (courseId: mongoose.Types.ObjectId | undefined) => courseId !== undefined,
+  );
   console.log("filteredCourseIds", filteredCourseIds);
   const newUser = await User.create({
     userName: userData.userName,
@@ -51,23 +64,10 @@ export const registerUserService = async (userData: IRegisterRequest): Promise<I
 
   console.log("New user created:", newUser);
 
-
   if (!newUser) {
     throw new ApiError("Failed to create user", 500);
   }
 
-  const refreshToken = generateRefreshToken({
-    _id: newUser._id,
-    email: newUser.email,
-    role: newUser.role,
-  });
-  const accessToken = generateAccessToken({
-    _id: newUser._id,
-    email: newUser.email,
-    role: newUser.role,
-  });
-
-  newUser.refreshToken = refreshToken;
   await newUser.save();
 
   const userResponse: IUserProfile = {
@@ -79,13 +79,12 @@ export const registerUserService = async (userData: IRegisterRequest): Promise<I
     course: newUser.course,
     streak: newUser.streak,
     role: newUser.role,
+    isUserVerified: newUser.isUserVerified,
     activeCourse: newUser.activeCourse,
     isPremium: newUser.isPremium,
-  }
+  };
 
   return {
-    accessToken,
-    refreshToken,
     message: "User created successfully",
     userData: userResponse,
   };
@@ -141,8 +140,9 @@ export const loginUserService = async (
     streak: user.streak,
     activeCourse: user.activeCourse,
     role: user.role,
+    isUserVerified: user.isUserVerified,
     isPremium: user.isPremium,
-  }
+  };
 
   return {
     accessToken,
@@ -150,6 +150,74 @@ export const loginUserService = async (
     refreshToken,
     message: "User logged in successfully",
   };
+};
+
+export const generateOtpService = async (
+  email: string,
+  userId: mongoose.Types.ObjectId,
+) => {
+  try {
+    const user = await User.findOne({ $and: [{ email }, { _id: userId }] });
+    if (!user) {
+      throw new ApiError("User not found", 404);
+    }
+    const otp = crypto.randomInt(100000, 999999).toString();
+    const hashedOtp = await bcrypt.hash(otp, 10);
+    await otpModel.create({
+      email,
+      otpHash: hashedOtp,
+    });
+    user.hashedOtp = hashedOtp;
+    await user.save();
+    const otpEmailHtml = buildOtpVerificationEmailHtml({ otp });
+    sendOtpEmail(email, OTP_VERIFICATION_EMAIL_SUBJECT, { html: otpEmailHtml });
+  } catch (error) {
+    console.error("Error generating OTP:", error);
+    throw new ApiError("Failed to generate OTP", 500);
+  }
+};
+
+export const verifyOtpService = async (email: string, otp: string) => {
+  try {
+    const otpRecord = await otpModel.findOne({ email });
+    if (!otpRecord) {
+      throw new ApiError("OTP not found for this email", 404);
+    }
+    const isOtpValid = await bcrypt.compare(otp, otpRecord.otpHash);
+    if (!isOtpValid) {
+      throw new ApiError("Invalid OTP", 400);
+    }
+
+    const user = await User.findOne({ email });
+    if (!user) {
+      throw new ApiError("User not found", 404);
+    }
+    user.isUserVerified = true;
+    user.hashedOtp = undefined;
+
+    const refreshToken = generateRefreshToken({
+      _id: user._id,
+      email: user.email,
+      role: user.role,
+    });
+    const accessToken = generateAccessToken({
+      _id: user._id,
+      email: user.email,
+      role: user.role,
+    });
+
+    user.refreshToken = refreshToken;
+    await user.save();
+
+    return {
+      accessToken,
+      refreshToken,
+      message: "OTP verified successfully",
+    };
+  } catch (error) {
+    console.error("Error verifying OTP:", error);
+    throw new ApiError("Failed to verify OTP", 500);
+  }
 };
 
 export const logoutUserService = async ({

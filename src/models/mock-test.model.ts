@@ -3,16 +3,7 @@ import mongoose from "mongoose";
 const mockTestSchema = new mongoose.Schema(
   {
     title: String,
-
-    type: {
-      type: String,
-      enum: ["CUSTOM", "PRESET"],
-      required: true,
-    },
-
     duration: Number, // in minutes
-    timeTaken: Number, // in minutes
-    
 
     totalMarks: Number,
 
@@ -40,14 +31,29 @@ const mockTestSchema = new mongoose.Schema(
       },
     ],
 
+    rating: {
+      type: Number,
+      default: 0,
+    },
+    sourceType: {
+      type: String,
+      enum: ["USER_CREATED", "PYQ_BASED", "ADMIN_CREATED"],
+      required: true,
+    },
+    isPublic: {
+      type: Boolean,
+      default: true,
+    },
     presetMeta: {
       examName: String, // "JEE Main"
       pyqQuestionsYear: [Number], // [2020, 2021, 2022]
     },
-
     createdBy: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "User",
+      required: function () {
+        return this.sourceType === "USER_CREATED";
+      },
     },
   },
   { timestamps: true },
