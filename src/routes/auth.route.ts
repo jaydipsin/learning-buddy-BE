@@ -10,7 +10,7 @@ import {
 import { handleRefreshToken } from "../controllers/refresh.controller.js";
 import { validate } from "../middlewares/validate.middleware.js";
 import { loginSchema, registerSchema } from "../validators/auth.validator.js";
-import { asyncHandler } from "../middlewares/async-handler,middleware.js";
+import { asyncHandler } from "../middlewares/async-handler.middleware.js";
 const router = express.Router();
 
 router.post("/login", validate(loginSchema), asyncHandler(handleLogin));

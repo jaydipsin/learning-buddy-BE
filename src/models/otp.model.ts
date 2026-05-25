@@ -19,5 +19,11 @@ const OtpSchema = new mongoose.Schema(
   { timestamps: true },
 );
 
+OtpSchema.index(
+  {
+    expiresAt: 1,
+  },
+  { expireAfterSeconds: 0 },
+);
 
 export default mongoose.model("Otp", OtpSchema);

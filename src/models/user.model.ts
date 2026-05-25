@@ -14,7 +14,6 @@ export interface IUser {
   // Updated course structure to match the new schema
   course: mongoose.Types.ObjectId[];
   activeCourse: mongoose.Types.ObjectId;
-  hashedOtp?: string; // For storing the hashed OTP for email verification
 
   role: "admin" | "teacher" | "student" | "parent";
   progress?: {
@@ -23,7 +22,7 @@ export interface IUser {
     correctAnswers: number;
     wrongAnswers: number;
     lastAttempted: Date;
-    weakTopics?: string[]; 
+    weakTopics?: string[];
     pastMistakeTypes?: string[]; // NEW: To track the types of mistakes for better question generation
     airRank?: number; // Optional field to store AI-generated rank for the topic
   }[];
@@ -88,7 +87,6 @@ const userSchema = new mongoose.Schema(
     progress: {
       type: [
         {
-         
           // --- Core Metrics ---
           attempts: { type: Number, default: 0 },
           correctAnswers: { type: Number, default: 0 },

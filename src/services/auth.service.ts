@@ -19,7 +19,7 @@ import Subject from "../models/subject.model.js";
 import { IAuthResponse, IUserProfile } from "../types/auth.type.js";
 import mongoose from "mongoose";
 import crypto from "crypto";
-import otpModel from "../models/otp.model.js";
+import Otp from "../models/otp.model.js";
 import { sendOtpEmail } from "./email.service.js";
 import {
   buildOtpVerificationEmailHtml,
@@ -29,13 +29,20 @@ import {
 export const registerUserService = async (
   userData: IRegisterRequest,
 ): Promise<Partial<IAuthResponse>> => {
-  const user = await User.findOne({
+  const existingUser = await User.findOne({
     $or: [{ email: userData.email }, { userName: userData.userName }],
   });
-  console.log("Tokens generated:", userData); // Debug log
+  if (existingUser) {
+    if (existingUser.isUserVerified) {
+      throw new ApiError("Account already exists", 409);
+    }
 
-  if (user) {
-    throw new ApiError("User already exists", 400);
+    // unverified user
+    await generateOtpService(existingUser.email, existingUser._id);
+
+    return {
+      message: "Account exists but is not verified. OTP sent again.",
+    };
   }
 
   const hashPassword = await bcrypt.hash(userData.password, 10);
@@ -46,11 +53,9 @@ export const registerUserService = async (
       return existingCourse?._id;
     }),
   );
-  console.log("courseIds", courseIds);
   const filteredCourseIds = courseIds.filter(
     (courseId: mongoose.Types.ObjectId | undefined) => courseId !== undefined,
   );
-  console.log("filteredCourseIds", filteredCourseIds);
   const newUser = await User.create({
     userName: userData.userName,
     email: userData.email,
@@ -157,18 +162,21 @@ export const generateOtpService = async (
   userId: mongoose.Types.ObjectId,
 ) => {
   try {
-    const user = await User.findOne({ $and: [{ email }, { _id: userId }] });
-    if (!user) {
-      throw new ApiError("User not found", 404);
-    }
     const otp = crypto.randomInt(100000, 999999).toString();
     const hashedOtp = await bcrypt.hash(otp, 10);
-    await otpModel.create({
-      email,
-      otpHash: hashedOtp,
-    });
-    user.hashedOtp = hashedOtp;
-    await user.save();
+
+    await Otp.findOneAndUpdate(
+      { email },
+      {
+        otpHash: hashedOtp,
+        expiresAt: new Date(Date.now() + 5 * 60 * 1000),
+      },
+      {
+        upsert: true,
+        new: true,
+      },
+    );
+
     const otpEmailHtml = buildOtpVerificationEmailHtml({ otp });
     sendOtpEmail(email, OTP_VERIFICATION_EMAIL_SUBJECT, { html: otpEmailHtml });
   } catch (error) {
@@ -179,21 +187,29 @@ export const generateOtpService = async (
 
 export const verifyOtpService = async (email: string, otp: string) => {
   try {
-    const otpRecord = await otpModel.findOne({ email });
+    const otpRecord = await Otp.findOne({ email });
     if (!otpRecord) {
-      throw new ApiError("OTP not found for this email", 404);
+      throw new ApiError("User not found", 404);
+    }
+    if (otpRecord.expiresAt < new Date()) {
+      await Otp.deleteOne({ email });
+      throw new ApiError("OTP expired", 400);
     }
     const isOtpValid = await bcrypt.compare(otp, otpRecord.otpHash);
     if (!isOtpValid) {
       throw new ApiError("Invalid OTP", 400);
     }
 
+
     const user = await User.findOne({ email });
     if (!user) {
       throw new ApiError("User not found", 404);
     }
+    if (user.isUserVerified) {
+      throw new ApiError("User already verified", 400);
+    }
+    await Otp.deleteOne({ email });
     user.isUserVerified = true;
-    user.hashedOtp = undefined;
 
     const refreshToken = generateRefreshToken({
       _id: user._id,
@@ -215,8 +231,13 @@ export const verifyOtpService = async (email: string, otp: string) => {
       message: "OTP verified successfully",
     };
   } catch (error) {
-    console.error("Error verifying OTP:", error);
-    throw new ApiError("Failed to verify OTP", 500);
+    if (error instanceof ApiError) {
+      throw error;
+    }
+
+    console.error(error);
+
+    throw new ApiError("Internal server error", 500);
   }
 };
 
