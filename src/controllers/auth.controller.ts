@@ -25,8 +25,6 @@ export const handleRegister = async (req: Request, res: Response) => {
   }
   const { userData } = tokens;
 
-  console.log("User registered successfully:", res.cookie); // Debug log
-  generateOtpService(userData.email, userData._id);
   return res.status(201).json({
     message: "User created successfully",
     data: {
