@@ -48,6 +48,10 @@ const mockTestSchema = new mongoose.Schema(
       examName: String, // "JEE Main"
       pyqQuestionsYear: [Number], // [2020, 2021, 2022]
     },
+    course:{
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "Course",
+    },
     createdBy: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "User",

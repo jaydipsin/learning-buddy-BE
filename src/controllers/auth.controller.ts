@@ -43,8 +43,6 @@ export const handleLogin = async (req: Request, res: Response) => {
   const { accessToken, refreshToken, userData } = user;
 
   res.cookie("refreshToken", refreshToken, cookiesConfigration);
-  console.log("User registered successfully:", res.cookie); // Debug log
-
   res.status(200).json({
     message: "Login successful",
     data: {

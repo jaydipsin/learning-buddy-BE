@@ -2,6 +2,7 @@ import express, { Request, Response, NextFunction } from "express";
 import cors from "cors";
 import dotenv from "dotenv";
 import cookieParser from "cookie-parser";
+import { limiter } from "./src/middlewares/limiter.js";
 
 // Note: If your tsconfig uses "moduleResolution": "nodenext",
 // keeping the .js extension here is actually correct and required by Node!
@@ -18,17 +19,22 @@ const app = express();
 const PORT = process.env.PORT || 5000;
 
 // --- Global Middlewares ---
-app.use(cors({
-  origin: "http://localhost:4200",
-  credentials: true,
-}));
+app.use(
+  cors({
+    origin: "http://localhost:4200",
+    credentials: true,
+  }),
+);
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 app.use(cookieParser());
 
+// Rate Limiting Middleware
+
+app.use(limiter);
 // --- Routes ---
 app.use("/auth", authRoute);
-app.use("/api",authMiddleware, indexRoute);
+app.use("/api", authMiddleware, indexRoute);
 
 // --- Global Error Handler ---
 app.use(globalErrorHandler);
