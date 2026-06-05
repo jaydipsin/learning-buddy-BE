@@ -3,7 +3,7 @@ import mongoose from "mongoose";
 const mockTestSchema = new mongoose.Schema(
   {
     title: String,
-    duration: Number, // in minutes
+    duration: Number, // in seconds
 
     totalMarks: Number,
 
@@ -47,6 +47,10 @@ const mockTestSchema = new mongoose.Schema(
     presetMeta: {
       examName: String, // "JEE Main"
       pyqQuestionsYear: [Number], // [2020, 2021, 2022]
+    },
+    course:{
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "Course",
     },
     createdBy: {
       type: mongoose.Schema.Types.ObjectId,

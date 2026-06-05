@@ -13,6 +13,7 @@ export interface IUser {
   isUserVerified: boolean;
   // Updated course structure to match the new schema
   course: mongoose.Types.ObjectId[];
+  airRank?: number; // Optional field to store AI-generated rank for the user on the basis of their overall performance across all topics
   activeCourse: mongoose.Types.ObjectId;
 
   role: "admin" | "teacher" | "student" | "parent";

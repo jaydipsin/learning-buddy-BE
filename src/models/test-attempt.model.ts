@@ -44,8 +44,7 @@ const testAttemptSchema = new mongoose.Schema(
       default: "in-progress",
     },
 
-    timeTaken: Number, // seconds or minutes (decide one)
-
+    timeTaken: Number, // seconds
     startedAt: Date,
     submittedAt: Date,
   },
