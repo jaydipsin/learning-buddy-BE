@@ -3,7 +3,7 @@ import mongoose from "mongoose";
 const mockTestSchema = new mongoose.Schema(
   {
     title: String,
-    duration: Number, // in minutes
+    duration: Number, // in seconds
 
     totalMarks: Number,
 
