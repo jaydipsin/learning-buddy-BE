@@ -1,66 +1,101 @@
 import mongoose from "mongoose";
 
-const mockTestSchema = new mongoose.Schema(
+const mockTestQuestionSchema = new mongoose.Schema(
   {
-    title: String,
-    duration: Number, // in seconds
-
-    totalMarks: Number,
-
-    negativeMarking: {
-      type: Number,
-      default: 0,
-    },
-
-    specialInstructions: String,
-
-    questions: [
-      {
-        questionId: {
-          type: mongoose.Schema.Types.ObjectId,
-          ref: "Question",
-        },
-        marks: {
-          type: Number,
-          default: 1,
-        },
-        negativeMarks: {
-          type: Number,
-          default: 0,
-        },
-      },
-    ],
-
-    rating: {
-      type: Number,
-      default: 0,
-    },
-    sourceType: {
-      type: String,
-      enum: ["USER_CREATED", "PYQ_BASED", "ADMIN_CREATED"],
+    questionId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "Question",
       required: true,
     },
-    isPublic: {
-      type: Boolean,
-      default: true,
+
+    marks: {
+      type: Number,
+      default: 4,
     },
-    presetMeta: {
-      examName: String, // "JEE Main"
-      pyqQuestionsYear: [Number], // [2020, 2021, 2022]
+
+    negativeMarks: {
+      type: Number,
+      default: 1,
     },
-    course:{
+  },
+  { _id: false },
+);
+
+const mockTestSchema = new mongoose.Schema(
+  {
+    title: {
+      type: String,
+      required: true,
+    },
+
+    description: String,
+
+    course: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "Course",
+      required: true,
+      index: true,
     },
+
+    duration: {
+      type: Number, // seconds
+      required: true,
+    },
+
+    totalMarks: {
+      type: Number,
+      required: true,
+    },
+
+    questions: {
+      type: [mockTestQuestionSchema],
+      validate: {
+        validator: (questions: unknown[]) => questions.length > 0,
+        message: "Mock test must contain at least one question",
+      },
+    },
+
+    sourceType: {
+      type: String,
+      enum: ["PYQ_BASED", "USER_CREATED", "ADMIN_CREATED"],
+      required: true,
+    },
+
+    isPublic: {
+      type: Boolean,
+      default: false,
+    },
+
     createdBy: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "User",
-      required: function () {
-        return this.sourceType === "USER_CREATED";
-      },
     },
+
+    presetMeta: {
+      pyqYears: [Number],
+
+      subjects: [String],
+
+      topics: [String],
+
+      difficulty: {
+        type: String,
+        enum: ["easy", "medium", "hard"],
+      },
+
+      questionCount: Number,
+    },
+
+    specialInstructions: String,
   },
-  { timestamps: true },
+  {
+    timestamps: true,
+  },
 );
+
+mockTestSchema.index({
+  course: 1,
+  isPublic: 1,
+});
 
 export default mongoose.model("MockTest", mockTestSchema);
