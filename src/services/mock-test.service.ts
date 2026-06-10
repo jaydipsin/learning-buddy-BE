@@ -1,109 +1,109 @@
 import mongoose from "mongoose";
-import { getUserDataById } from "../helper/data-retrive.js";
-import mockTestModel from "../models/mock-test.model.js";
 import questionsModel from "../models/questions.model.js";
-import { GeneratedQuestion } from "../types/global.types.js";
 import { ApiError } from "../utils/ApiError.js";
-import { size } from "zod";
+import Course from "../models/course.model.js";
+import TestAttempt from "../models/test-attempt.model.js";
 
-// export const createEmptyMockTestService = async (userId: string) => {
-//   try {
-//     const userData = await getUserDataById(userId);
-//     if (!userData) {
-//       throw new Error("User not found");
-//     }
+export interface IGenerateMockTestPayload {
+  courseId: string;
+  subject?: string;
+  topic?: string;
+  pyqYears?: number[];
+  difficulty?: string;
+}
 
-//     const mockTestPayload = {
-//       type: "CUSTOM",
-//       createdBy: userId,
-//       questions: [],
-//     };
+export const generateMockTest = async ({
+  courseId,
+  subject,
+  topic,
+  pyqYears,
+  difficulty,
+}: IGenerateMockTestPayload) => {
+  // Fetch the Course Details
+  const course = await Course.findById(courseId);
+  if (!course) {
+    throw new ApiError("Course not found", 404);
+  }
 
-//     const mockTest = await mockTestModel.create(mockTestPayload);
-//     return mockTest;
-//   } catch (error: any) {
-//     throw new ApiError(
-//       error.message || "Failed to create empty mock test",
-//       error.statusCode || 500,
-//     );
-//   }
-// };
+  // Determine the number of questions based on difficulty
+  let questionCount = course.questionCount; // Default for 'full' test
 
-// export const appendQuestionsToMockTestService = async (
-//   mockTestId: string,
-//   questions: GeneratedQuestion[],
-// ) => {
-//   try {
-//     if (questions.length === 0) return null;
+  const matchQuery: Record<string, any> = {
+    course: new mongoose.Types.ObjectId(courseId),
+  };
 
-//     const questionDocs = await Promise.all(
-//       questions.map((q) =>
-//         questionsModel.create({
-//           text: q.text,
-//           options: q.options,
-//           source: "LLM",
-//           subject: q.subject,
-//           topic: q.topic,
-//           difficulty: q.difficulty,
-//           diagramType: q.diagramType,
-//           diagramUrl: q.diagramUrl,
-//           diagramDescription: q.diagramDescription,
-//         }),
-//       ),
-//     );
+  if (subject) {
+    matchQuery.subject = subject;
+  }
 
-//     const questionPayloads = questionDocs.map((q) => ({
-//       questionId: q._id,
-//       marks: 1,
-//       negativeMarks: 0,
-//     }));
+  if (topic) {
+    matchQuery.topic = topic;
+  }
 
-//     const updatedMockTest = await mockTestModel.findByIdAndUpdate(
-//       mockTestId,
-//       { $push: { questions: { $each: questionPayloads } } },
-//       { new: true }
-//     );
+  if (difficulty) {
+    matchQuery.difficulty = difficulty;
+  }
 
-//     return updatedMockTest;
-//   } catch (error: any) {
-//     throw new ApiError(
-//       error.message || "Failed to append questions to mock test",
-//       error.statusCode || 500,
-//     );
-//   }
-// };
+  if (pyqYears?.length) {
+    matchQuery.pyqYear = {
+      $in: pyqYears,
+    };
+  }
+  // Fetch random questions based on the filters For Now
+  // FUTURE: Need to extract question based on student performance
+  const perYear = Math.floor(questionCount / (pyqYears?.length || 1));
+  const remainder = questionCount % (pyqYears?.length || 1);
+  let promises: Promise<any[]>[] = [];
+  if (pyqYears?.length) {
+    promises = pyqYears.map((year, index) => {
+      const size = perYear + (index < remainder ? 1 : 0);
+      return questionsModel.aggregate([
+        {
+          $match: {
+            ...matchQuery,
+            pyqYear: year,
+          },
+        },
+        {
+          $sample: {
+            size,
+          },
+        },
+      ]);
+    });
+  }
 
-export const generateMockTest = async (
-  courseId: string,
-  subject: string,
-  pyqYear: number,
-  difficulty: string,
-  forPublic: boolean,
-) => {
-  console.log("Generating mock test with parameters:", {
-    courseId,
-    subject,
-    pyqYear,
-    difficulty,
-    numberOfQuestions: 200,
-    forPublic,
-  });
-  const questionsCollection = await questionsModel.aggregate([
+  const results = await Promise.all(promises);
+
+  const questions = results.flat();
+
+  if (!questions.length) {
+    throw new ApiError("No questions found for the selected filters", 404);
+  }
+
+  // Start the test attempt session
+  let testAttempt = null;
+  const isInProgressTest = await TestAttempt.aggregate([
     {
       $match: {
-        course: new mongoose.Types.ObjectId(courseId),
-        pyqYear: pyqYear,
-        difficulty: difficulty,
+        status: "in_progress",
       },
-    },
-    {
-      $sample: { size: 200 },
     },
   ]);
 
-  if (questionsCollection.length === 0) {
-    throw new ApiError("No questions found for the given criteria", 404);
+  if (isInProgressTest.length) {
+    throw new ApiError(
+      "You have an ongoing test attempt. Please complete or cancel it before starting a new one.",
+      400,
+    );
   }
+  testAttempt = new TestAttempt({
+    course: courseId,
+    questions: questions.map((q) => q._id),
+    startedAt: new Date(),
+  });
 
-  return questionsCollection;
+  await testAttempt.save();
+
+  return questions;
 };
