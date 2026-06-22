@@ -2,7 +2,7 @@ import {
   generateAccessToken,
   generateRefreshToken,
 } from "../utils/generate-token.js";
-import User from "../models/user.model.js";
+import User, { IUser } from "../models/user.model.js";
 import bcrypt from "bcrypt";
 import {
   ILoginRequest,
@@ -12,11 +12,11 @@ import {
 import { ApiError } from "../utils/ApiError.js";
 import jwt from "jsonwebtoken";
 import { blacklistToken } from "../utils/token-blacklist.js";
-import { JwtPayload } from "../types/jwt.types.js";
+import { IJwtPayload as JwtPayload } from "../types/jwt.interface.js";
 import Course from "../models/course.model.js";
 import { LoginMetadata } from "../types/global.types.js";
 import Subject from "../models/subject.model.js";
-import { IAuthResponse, IUserProfile } from "../types/auth.type.js";
+import { IAuthResponse, IUserProfile } from "../types/auth.interface.js";
 import mongoose from "mongoose";
 import crypto from "crypto";
 import Otp from "../models/otp.model.js";
@@ -56,6 +56,7 @@ export const registerUserService = async (
   const filteredCourseIds = courseIds.filter(
     (courseId: mongoose.Types.ObjectId | undefined) => courseId !== undefined,
   );
+
   const newUser = await User.create({
     userName: userData.userName,
     email: userData.email,
@@ -65,9 +66,10 @@ export const registerUserService = async (
     course: filteredCourseIds,
     activeCourse: filteredCourseIds[0],
     role: userData.role,
+    isUserVerified: false,
   });
 
-  console.log("New user created:", newUser);
+  await generateOtpService(userData.email);
 
   if (!newUser) {
     throw new ApiError("Failed to create user", 500);
@@ -118,8 +120,23 @@ export const loginUserService = async (
     throw new ApiError("Invalid  password", 401);
   }
 
-  const refreshToken = generateRefreshToken(user);
-  const accessToken = generateAccessToken(user);
+  if (!user.isUserVerified) {
+    throw new ApiError(
+      "User is not verified. Please verify your account.",
+      403,
+    );
+  }
+
+  const refreshToken = generateRefreshToken({
+    _id: user._id,
+    email: user.email,
+    role: user.role,
+  });
+  const accessToken = generateAccessToken({
+    _id: user._id,
+    email: user.email,
+    role: user.role,
+  });
   user.refreshToken = refreshToken;
   await user.save();
 
@@ -159,7 +176,7 @@ export const loginUserService = async (
 
 export const generateOtpService = async (
   email: string,
-  userId: mongoose.Types.ObjectId,
+  userId?: mongoose.Types.ObjectId,
 ) => {
   try {
     const otp = crypto.randomInt(100000, 999999).toString();
@@ -199,7 +216,6 @@ export const verifyOtpService = async (email: string, otp: string) => {
     if (!isOtpValid) {
       throw new ApiError("Invalid OTP", 400);
     }
-
 
     const user = await User.findOne({ email });
     if (!user) {

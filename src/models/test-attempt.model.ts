@@ -12,11 +12,20 @@ const testAttemptSchema = new mongoose.Schema(
       ref: "MockTest",
     },
 
+    questions: [
+      {
+        type: mongoose.Schema.Types.ObjectId,
+        ref: "Question",
+      },
+    ],
+
     answers: [
       {
         questionId: mongoose.Schema.Types.ObjectId,
         selectedOptionIndex: Number,
-        isCorrect: Boolean,
+        isCorrect: {
+          type: Boolean || null,
+        },
         isSkipped: Boolean,
       },
     ],

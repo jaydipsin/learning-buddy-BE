@@ -31,5 +31,6 @@ export const authMiddleware = (
     req.user = decode;
     next();
   } catch (error) {
-next(new ApiError(error.message || "Invalid Token", 401));  }
+    next(new ApiError(error.message || "Invalid Token", 401));
+  }
 };

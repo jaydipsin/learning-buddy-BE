@@ -1,12 +1,12 @@
-import { generateError } from "../helper/generate-error.js";
 import User from "../models/user.model.js";
 import dotenv from "dotenv";
 import {
   generateAccessToken,
-  getUserFromToken,
+  getUserFromRefreshToken,
 } from "../utils/generate-token.js";
 import { ApiError } from "../utils/ApiError.js";
 import { Request, Response } from "express";
+import jwt from "jsonwebtoken";
 
 dotenv.config();
 
@@ -19,7 +19,7 @@ export const handleRefreshToken = async (req: Request, res: Response) => {
     throw new ApiError("Refresh token missing", 400);
   }
 
-  const user = getUserFromToken(refreshToken);
+  const user = getUserFromRefreshToken(refreshToken);
 
   if (!user) {
     throw new ApiError("Invalid refresh token", 401);
@@ -32,7 +32,7 @@ export const handleRefreshToken = async (req: Request, res: Response) => {
     throw new ApiError("User not found", 404);
   }
   console.log("This is the step 5");
-  const isTokenExpired = checkRefreshExpired(dbUser);
+  const isTokenExpired = checkRefreshExpired(dbUser.refreshToken);
   if (isTokenExpired) {
     dbUser.refreshToken = null;
     await dbUser.save();
@@ -48,9 +48,10 @@ export const handleRefreshToken = async (req: Request, res: Response) => {
   });
 };
 
-const checkRefreshExpired = (user) => {
+const checkRefreshExpired = (refreshToken: string) => {
   const currentTime = Math.floor(Date.now() / 1000);
-  if (user.exp < currentTime) {
+  const decodedToken = getUserFromRefreshToken(refreshToken);
+  if (decodedToken.exp < currentTime) {
     return true;
   }
   return false;

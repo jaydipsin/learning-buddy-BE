@@ -5,6 +5,7 @@ import {
 } from "./global.config.js";
 import { IUser } from "../models/user.model.js";
 import mongoose from "mongoose";
+import { IJwtPayload, ITokenData } from "../types/jwt.interface.js";
 
 const ensureSecrets = () => {
   if (!JWT_ACCESS_SECRET_KEY || !JWT_REFRESH_SECRET_KEY) {
@@ -14,19 +15,14 @@ const ensureSecrets = () => {
   }
 };
 
-const generateRefreshToken = (data: {
-  _id: mongoose.Types.ObjectId;
-  email: string;
-  role: string;
-}) => {
+const generateRefreshToken = (data: ITokenData) => {
   ensureSecrets();
   const refreshToken = jwt.sign(
     {
-      _id: data._id,
+      _id: data._id.toString(),
       email: data.email,
       role: data.role,
     },
-
     JWT_REFRESH_SECRET_KEY,
     {
       expiresIn: "7d",
@@ -34,15 +30,12 @@ const generateRefreshToken = (data: {
   );
   return refreshToken;
 };
-const generateAccessToken = (data: {
-  _id: mongoose.Types.ObjectId;
-  email: string;
-  role: string;
-}) => {
+
+const generateAccessToken = (data: ITokenData) => {
   ensureSecrets();
   const accessToken = jwt.sign(
     {
-      _id: data._id,
+      _id: data._id.toString(),
       email: data.email,
       role: data.role,
     },
@@ -54,10 +47,11 @@ const generateAccessToken = (data: {
   return accessToken;
 };
 
-const getUserFromToken = (token: string) => {
+const getUserFromRefreshToken = (token: string): IJwtPayload => {
   ensureSecrets();
-  const user = jwt.verify(token, JWT_REFRESH_SECRET_KEY) as IUser;
+  const user = jwt.verify(token, JWT_REFRESH_SECRET_KEY) as IJwtPayload;
   return user;
-}
+};
 
-export { generateAccessToken, generateRefreshToken, getUserFromToken };
+export { generateAccessToken, generateRefreshToken, getUserFromRefreshToken };
+

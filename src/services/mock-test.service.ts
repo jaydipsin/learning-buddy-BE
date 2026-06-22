@@ -3,14 +3,11 @@ import questionsModel from "../models/questions.model.js";
 import { ApiError } from "../utils/ApiError.js";
 import Course from "../models/course.model.js";
 import TestAttempt from "../models/test-attempt.model.js";
-
-export interface IGenerateMockTestPayload {
-  courseId: string;
-  subject?: string;
-  topic?: string;
-  pyqYears?: number[];
-  difficulty?: string;
-}
+import MockTest from "../models/mock-test.model.js";
+import {
+  IGenerateMockTestPayload,
+  IGenerateMockTestResponse,
+} from "../types/mock-test.interface.js";
 
 export const generateMockTest = async ({
   courseId,
@@ -18,7 +15,10 @@ export const generateMockTest = async ({
   topic,
   pyqYears,
   difficulty,
-}: IGenerateMockTestPayload) => {
+  isPublic,
+  sourceType,
+  userId,
+}: IGenerateMockTestPayload): Promise<IGenerateMockTestResponse> => {
   // Fetch the Course Details
   const course = await Course.findById(courseId);
   if (!course) {
@@ -75,18 +75,45 @@ export const generateMockTest = async ({
 
   const results = await Promise.all(promises);
 
-  const questions = results.flat();
+  const questions = results.flat().map((q) => q._id);
 
   if (!questions.length) {
     throw new ApiError("No questions found for the selected filters", 404);
   }
 
-  // Start the test attempt session
-  let testAttempt = null;
+  // create the mock test
+  const mockTest = new MockTest({
+    isPublic: isPublic,
+    course: new mongoose.Types.ObjectId(courseId),
+    totalMarks: course.totalMarks,
+    questions: questions.map((qId) => ({
+      questionId: qId,
+      marks: 4,
+      negativeMarks: 1,
+    })),
+    sourceType,
+    createdBy: new mongoose.Types.ObjectId(userId),
+    presetMeta: {
+      pyqYears,
+      subjects: subject ? [subject] : [],
+      topics: topic ? [topic] : [],
+      difficulty,
+      questionCount: questions.length,
+    },
+    description: `Mock test for course ${course.name} with ${questions.length} questions.`,
+    title: `Mock Test - ${course.name} - ${new Date().toLocaleDateString()}`,
+    duration: course.testDuration,
+    specialInstructions: `This is a mock test for the course ${course.name}. Please attempt all questions to the best of your ability. Good luck!`,
+  });
+
+  await mockTest.save();
+
+  // Start the test attempt session for the specific user
   const isInProgressTest = await TestAttempt.aggregate([
     {
       $match: {
-        status: "in_progress",
+        status: "in-progress",
+        userId: new mongoose.Types.ObjectId(userId),
       },
     },
   ]);
@@ -97,13 +124,87 @@ export const generateMockTest = async ({
       400,
     );
   }
-  testAttempt = new TestAttempt({
-    course: courseId,
-    questions: questions.map((q) => q._id),
+
+  const testAttempt = new TestAttempt({
+    userId: new mongoose.Types.ObjectId(userId),
+    course: new mongoose.Types.ObjectId(courseId),
+    testId: mockTest._id,
+    questions: questions,
     startedAt: new Date(),
+    status: "in-progress",
   });
 
   await testAttempt.save();
 
-  return questions;
+  return {
+    success: true,
+    data: questions,
+    count: questions.length,
+    attemptId: testAttempt._id as mongoose.Types.ObjectId,
+    id: mockTest._id as mongoose.Types.ObjectId,
+  };
+};
+
+export const submitAnswerService = async (
+  attemptId: string,
+  testId: string,
+  questionId: string,
+  answer: string,
+  skipped: boolean = false,
+) => {
+  // Fetch the test attempt
+  const testAttempt = await TestAttempt.findById(attemptId);
+  if (!testAttempt) {
+    throw new ApiError("Test attempt not found", 404);
+  }
+
+  // Check is test inprogress
+  if (testAttempt.status !== "in-progress") {
+    throw new ApiError("Test attempt is not in progress", 400);
+  }
+
+  // Check if the question is part of the test attempt
+  if (!testAttempt.testId.equals(testId)) {
+    throw new ApiError("Question not part of the test attempt", 400);
+  }
+
+  // Fetch the question details
+  const question = await questionsModel.findById(questionId);
+  if (!question) {
+    throw new ApiError("Question not found", 404);
+  }
+
+  // Check if the answer is correct
+  let isCorrect: boolean | null = null;
+  let selectedIndex: number | undefined = undefined;
+
+  if (!skipped) {
+    const parsedIndex = parseInt(answer, 10);
+    if (!isNaN(parsedIndex) && question.options[parsedIndex]) {
+      selectedIndex = parsedIndex;
+      isCorrect = question.options[parsedIndex].isCorrect;
+    } else {
+      const optIndex = question.options.findIndex(
+        (opt) => opt.label.toUpperCase() === answer.toUpperCase(),
+      );
+      if (optIndex !== -1) {
+        selectedIndex = optIndex;
+        isCorrect = question.options[optIndex].isCorrect;
+      }
+    }
+  }
+
+  const answerObject = {
+    questionId: new mongoose.Types.ObjectId(questionId),
+    selectedOptionIndex: selectedIndex,
+    isCorrect,
+    isSkipped: skipped,
+  };
+
+  // Update the test attempt with the answer
+  testAttempt.answers.push(answerObject);
+
+  await testAttempt.save();
+
+  return answerObject;
 };
