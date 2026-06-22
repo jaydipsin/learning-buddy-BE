@@ -4,7 +4,6 @@ import { cookiesConfigration } from "../helper/cookie-config.js";
 import { Request, Response } from "express";
 import { ApiError } from "../utils/ApiError.js";
 import {
-  generateOtpService,
   loginUserService,
   logoutUserService,
   registerUserService,

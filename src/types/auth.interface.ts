@@ -6,14 +6,13 @@ export interface IUserProfile {
   userName: string;
   organizationName?: string;
   parentEmail?: string;
-  role: 'admin' | 'teacher' | 'student' | 'parent';
+  role: "admin" | "teacher" | "student" | "parent";
   course: Types.ObjectId[];
   activeCourse: Types.ObjectId | null;
   streak: number;
   isUserVerified: boolean;
   isPremium: boolean;
 }
-
 
 export interface IAuthResponse {
   accessToken: string;

@@ -19,7 +19,7 @@ export const getDashboardDataService = async (userId: string) => {
   let dashboardDetails: IDashboardData | null = null;
 
   // Fetch the lastMocktest details
-  let lastMockTest = await MockTest.findOne({ user: userId }).sort({
+  let lastMockTest = await MockTest.findOne({ createdBy: userId }).sort({
     createdAt: -1,
   });
 
