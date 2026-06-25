@@ -1,4 +1,4 @@
-import mongoose from "mongoose";
+import mongoose, { model } from "mongoose";
 
 const mockTestQuestionSchema = new mongoose.Schema(
   {
@@ -98,4 +98,23 @@ mockTestSchema.index({
   isPublic: 1,
 });
 
-export default mongoose.model("MockTest", mockTestSchema);
+const mockTestTimerSchema = new mongoose.Schema(
+  {
+    attemptId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "TestAttempt",
+      required: true,
+    },
+    // We store the exact target time when the test must end
+    expiresAt: {
+      type: Date,
+      required: true,
+    },
+  },
+  { timestamps: true },
+);
+
+mockTestTimerSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 });
+
+export const MockTest = mongoose.model("MockTest", mockTestSchema);
+export const MockTestTimer = mongoose.model("MockTestTimer", mockTestTimerSchema);
