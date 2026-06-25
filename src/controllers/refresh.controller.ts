@@ -25,20 +25,17 @@ export const handleRefreshToken = async (req: Request, res: Response) => {
     throw new ApiError("Invalid refresh token", 401);
   }
 
-  const dbUser = await User.findOne({ _id: user._id });
-  console.log("This is the step 4");
+  const dbUser = await User.findOne({ _id: user._id }).select("+refreshToken");
 
   if (!dbUser) {
     throw new ApiError("User not found", 404);
   }
-  console.log("This is the step 5");
   const isTokenExpired = checkRefreshExpired(dbUser.refreshToken);
-  if (isTokenExpired) {
+  if (isTokenExpired || !dbUser.refreshToken || dbUser.refreshToken !== refreshToken) {
     dbUser.refreshToken = null;
     await dbUser.save();
     throw new ApiError("Refresh token has expired, please login again", 401);
   }
-  console.log("This is the step 6");
   const accessToken = generateAccessToken(user);
   res.status(200).json({
     message: "Access token refreshed successfully",

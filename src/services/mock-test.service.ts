@@ -3,11 +3,11 @@ import questionsModel from "../models/questions.model.js";
 import { ApiError } from "../utils/ApiError.js";
 import Course from "../models/course.model.js";
 import TestAttempt from "../models/test-attempt.model.js";
-import MockTest from "../models/mock-test.model.js";
 import {
   IGenerateMockTestPayload,
   IGenerateMockTestResponse,
 } from "../types/mock-test.interface.js";
+import { MockTest, MockTestTimer } from "../models/mock-test.model.js";
 
 export const generateMockTest = async ({
   courseId,
@@ -49,6 +49,24 @@ export const generateMockTest = async ({
       $in: pyqYears,
     };
   }
+
+  // Start the test attempt session for the specific user
+  const isInProgressTest = await TestAttempt.aggregate([
+    {
+      $match: {
+        status: "in-progress",
+        userId: new mongoose.Types.ObjectId(userId),
+      },
+    },
+  ]);
+
+  if (isInProgressTest.length) {
+    throw new ApiError(
+      "You have an ongoing test attempt. Please complete or cancel it before starting a new one.",
+      400,
+    );
+  }
+
   // Fetch random questions based on the filters For Now
   // FUTURE: Need to extract question based on student performance
   const perYear = Math.floor(questionCount / (pyqYears?.length || 1));
@@ -108,23 +126,6 @@ export const generateMockTest = async ({
 
   await mockTest.save();
 
-  // Start the test attempt session for the specific user
-  const isInProgressTest = await TestAttempt.aggregate([
-    {
-      $match: {
-        status: "in-progress",
-        userId: new mongoose.Types.ObjectId(userId),
-      },
-    },
-  ]);
-
-  if (isInProgressTest.length) {
-    throw new ApiError(
-      "You have an ongoing test attempt. Please complete or cancel it before starting a new one.",
-      400,
-    );
-  }
-
   const testAttempt = new TestAttempt({
     userId: new mongoose.Types.ObjectId(userId),
     course: new mongoose.Types.ObjectId(courseId),
@@ -135,6 +136,16 @@ export const generateMockTest = async ({
   });
 
   await testAttempt.save();
+
+  const expirationDate = new Date(Date.now() + mockTest.duration * 1000);
+
+  // Save it to the TTL collection
+  const mockTestTimer = await MockTestTimer.create({
+    attemptId: testAttempt._id,
+    expiresAt: expirationDate,
+  });
+
+  await mockTestTimer.save();
 
   return {
     success: true,

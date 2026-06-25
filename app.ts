@@ -39,15 +39,6 @@ app.use("/api", authMiddleware, indexRoute);
 // --- Global Error Handler ---
 app.use(globalErrorHandler);
 
-// TypeScript requires us to explicitly type these 4 parameters
-app.use((err: any, req: Request, res: Response, next: NextFunction) => {
-  const statusCode = err.status || err.statusCode || 500;
-
-  res.status(statusCode).json({
-    success: false,
-    message: err.message || "Internal Server Error",
-  });
-});
 
 mongoConnect(() => {
   app.listen(PORT, () => {

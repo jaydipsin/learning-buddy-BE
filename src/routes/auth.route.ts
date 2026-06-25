@@ -12,10 +12,11 @@ import { validate } from "../middlewares/validate.middleware.js";
 import { loginSchema, registerSchema } from "../validators/auth.validator.js";
 import { asyncHandler } from "../middlewares/async-handler.middleware.js";
 import { transactionMiddleware } from "../middlewares/transaction.middleware.js";
+import { authMiddleware } from "../middlewares/auth.middleware.js";
 const router = express.Router();
 
 router.post(
-  "/login", 
+  "/login",
   transactionMiddleware,
   validate(loginSchema),
   asyncHandler(handleLogin),
@@ -37,7 +38,12 @@ router.get("", (req, res) => {
 });
 // Renew Token
 
-router.get("/refresh", transactionMiddleware, asyncHandler(handleRefreshToken));
+router.get(
+  "/refresh",
+  authMiddleware,
+  transactionMiddleware,
+  asyncHandler(handleRefreshToken),
+);
 
 // Verify OTP
 router.post(
