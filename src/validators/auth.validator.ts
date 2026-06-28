@@ -1,7 +1,7 @@
 import { z } from "zod";
 import Course from "../models/course.model.js";
 
-const ALLOWED_ROLES = ["admin", "student", "teacher"] as const; // example
+const ALLOWED_ROLES = ["admin", "student", "teacher", "parent"] as const; // example
 
 export const registerSchema = z
   .object({
@@ -20,7 +20,11 @@ export const registerSchema = z
 
     organizationName: z.string().optional(),
 
-    parentEmail: z.email("Invalid email address").optional(),
+    parentNumber: z.string().optional(),
+
+    studentEmail: z.string().email("Invalid email address").or(z.literal("")).optional(),
+
+    organizationEmail: z.string().email("Invalid email address").or(z.literal("")).optional(),
 
     course: z.array(z.string()),
 

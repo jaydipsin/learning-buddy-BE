@@ -62,7 +62,9 @@ export const registerUserService = async (
     email: userData.email,
     password: hashPassword,
     organizationName: userData.organizationName,
-    parentEmail: userData.parentEmail,
+    parentNumber: userData.parentNumber,
+    studentEmail: userData.studentEmail,
+    organizationEmail: userData.organizationEmail,
     course: filteredCourseIds,
     activeCourse: filteredCourseIds[0],
     role: userData.role,
@@ -82,7 +84,9 @@ export const registerUserService = async (
     email: newUser.email,
     userName: newUser.userName,
     organizationName: newUser.organizationName,
-    parentEmail: newUser.parentEmail,
+    parentNumber: newUser.parentNumber,
+    studentEmail: newUser.studentEmail,
+    organizationEmail: newUser.organizationEmail,
     course: newUser.course,
     streak: newUser.streak,
     role: newUser.role,
@@ -120,13 +124,6 @@ export const loginUserService = async (
     throw new ApiError("Invalid  password", 401);
   }
 
-  if (!user.isUserVerified) {
-    throw new ApiError(
-      "User is not verified. Please verify your account.",
-      403,
-    );
-  }
-
   const refreshToken = generateRefreshToken({
     _id: user._id,
     email: user.email,
@@ -157,7 +154,9 @@ export const loginUserService = async (
     email: user.email,
     userName: user.userName,
     organizationName: user.organizationName,
-    parentEmail: user.parentEmail,
+    parentNumber: user.parentNumber,
+    studentEmail: user.studentEmail,
+    organizationEmail: user.organizationEmail,
     course: user.course,
     streak: user.streak,
     activeCourse: user.activeCourse,
@@ -165,6 +164,14 @@ export const loginUserService = async (
     isUserVerified: user.isUserVerified,
     isPremium: user.isPremium,
   };
+
+  if (!user.isUserVerified) {
+    return {
+      accessToken: null,
+      userData: userResponse,
+      message: "User is not verified. Please verify your email address.",
+    };
+  }
 
   return {
     accessToken,

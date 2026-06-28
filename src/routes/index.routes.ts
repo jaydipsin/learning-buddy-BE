@@ -8,6 +8,5 @@ const router = express.Router();
 router.use("/user", userRoute);
 router.use("/dashboard", dashboardRoute);
 router.use("/test", testRoute);
-router.use("/", courseRoute);
 
 export default router;
