@@ -8,7 +8,9 @@ export interface IUser {
   refreshToken?: string;
   resetToken?: string;
   organizationName: string;
-  parentEmail: string;
+  parentNumber: string;
+  studentEmail?: string;
+  organizationEmail?: string;
   streak?: number;
   isUserVerified: boolean;
   // Updated course structure to match the new schema
@@ -72,8 +74,18 @@ const userSchema = new mongoose.Schema(
       type: String,
       trim: true,
     },
-    parentEmail: {
+    parentNumber: {
       type: String,
+    },
+    studentEmail: {
+      type: String,
+      lowercase: true,
+      trim: true,
+    },
+    organizationEmail: {
+      type: String,
+      lowercase: true,
+      trim: true,
     },
     course: [
       {

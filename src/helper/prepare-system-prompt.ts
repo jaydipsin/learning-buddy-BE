@@ -17,7 +17,7 @@ import {
 
 export function generateSystemPrompt(
   user: IUser,
-  activeCourse: ICourse,
+  activeCourse: ICourse | undefined,
   userSubjects: ISubject[],
   intentData = null,
   performanceData = null,
@@ -48,7 +48,7 @@ export function generateSystemPrompt(
   prompt += `Your tone should be ${AGENT_IDENTITY.style}\n\n`;
 
   prompt += `USER CONTEXT:\n`;
-  prompt += `You are mentoring ${user.userName}, a ${user.role} enrolled in: ${activeCourse.name}.\n`;
+  prompt += `You are mentoring ${user.userName}, a ${user.role} enrolled in: ${activeCourse ? activeCourse.name : "Not assigned yet"}.\n`;
 
   prompt += PEDAGOGICAL_GUARDRAILS + RESPONSE_LENGTH_RULES; // Inject the pedagogical protocol into the system prompt
 
@@ -56,7 +56,7 @@ export function generateSystemPrompt(
   prompt += `### USER PROFILE\n`;
   prompt += `- Enrolled Subjects: ${userSubjects.length > 0 ? userSubjects.map((s) => s.name).join(", ") : "Not assigned yet"}\n`;
 
-  prompt += `### EXAM FOCUS: ${getExamSpecificInstructions(activeCourse.name)}\n`;
+  prompt += `### EXAM FOCUS: ${activeCourse ? getExamSpecificInstructions(activeCourse.name) : "Not assigned yet"}\n`;
 
   // Inject additional data if you fetched it from other collections
   if (performanceData) {

@@ -5,7 +5,9 @@ export interface IUserProfile {
   email: string;
   userName: string;
   organizationName?: string;
-  parentEmail?: string;
+  parentNumber?: string;
+  studentEmail?: string;
+  organizationEmail?: string;
   role: "admin" | "teacher" | "student" | "parent";
   course: Types.ObjectId[];
   activeCourse: Types.ObjectId | null;
@@ -15,8 +17,8 @@ export interface IUserProfile {
 }
 
 export interface IAuthResponse {
-  accessToken: string;
-  refreshToken: string;
+  accessToken?: string;
+  refreshToken?: string;
   userData: IUserProfile;
   message: string;
 }
