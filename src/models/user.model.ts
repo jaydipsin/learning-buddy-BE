@@ -141,7 +141,7 @@ const userSchema = new mongoose.Schema(
         delete ret.password;
         delete ret.refreshToken;
         delete ret.resetToken;
-        delete ret.__v; // Usually good to hide the version key
+        delete ret.__v; 
         return ret;
       },
     },
@@ -151,6 +151,7 @@ const userSchema = new mongoose.Schema(
         delete ret.password;
         delete ret.refreshToken;
         delete ret.resetToken;
+        delete ret.__v; 
         return ret;
       },
     },

@@ -16,14 +16,12 @@ dotenv.config();
 export const handleRegister = async (req: Request, res: Response) => {
   const body = req.body;
 
-  console.log("Tokens generated:", body); // Debug log
   const tokens = await registerUserService(body);
-  console.log("Tokens generated:", tokens); // Debug log
   if (!tokens) {
     throw new ApiError("User registration failed", 500);
   }
   const { userData } = tokens;
-
+  console.log("tokens", tokens);
   return res.status(201).json({
     message: "User created successfully",
     data: {
@@ -82,4 +80,4 @@ export const handleOtpVerification = async (req: Request, res: Response) => {
   });
 };
 
-export const handleForgotPassword = async (req: Request, res: Response) => {};
+export const handleForgotPassword = async (req: Request, res: Response) => { };

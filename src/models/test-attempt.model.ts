@@ -60,4 +60,11 @@ const testAttemptSchema = new mongoose.Schema(
   { timestamps: true },
 );
 
+
+testAttemptSchema.index({
+  userId: 1,
+  testId: 1,
+  status: 1,
+});
+
 export default mongoose.model("TestAttempt", testAttemptSchema);

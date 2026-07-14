@@ -1,7 +1,7 @@
 import { z } from "zod";
 import Course from "../models/course.model.js";
 
-const ALLOWED_ROLES = ["admin", "student", "teacher", "parent"] as const; // example
+const ALLOWED_ROLES = ["admin", "student", "teacher", "parent", "Admin", "Student", "Teacher", "Parent"] as const;
 
 export const registerSchema = z
   .object({
@@ -30,7 +30,7 @@ export const registerSchema = z
 
     role: z.enum(ALLOWED_ROLES, {
       message: "Invalid role",
-    }),
+    }).transform((val) => val.toLowerCase() as "admin" | "student" | "teacher" | "parent"),
   })
   .refine((data) => data.password === data.confirmPassword, {
     message: "Passwords do not match",

@@ -29,20 +29,20 @@ import {
 export const registerUserService = async (
   userData: IRegisterRequest,
 ): Promise<Partial<IAuthResponse>> => {
+  console.log("userData:", userData);
   const existingUser = await User.findOne({
     $or: [{ email: userData.email }, { userName: userData.userName }],
   });
+  console.log("Existing user:", existingUser);
   if (existingUser) {
     if (existingUser.isUserVerified) {
       throw new ApiError("Account already exists", 409);
+    } else {
+      await generateOtpService(existingUser.email, existingUser._id);
+      throw new ApiError("Account exists but is not verified. OTP sent again. Try to login and verify with otp", 409);
     }
 
-    // unverified user
-    await generateOtpService(existingUser.email, existingUser._id);
 
-    return {
-      message: "Account exists but is not verified. OTP sent again.",
-    };
   }
 
   const hashPassword = await bcrypt.hash(userData.password, 10);

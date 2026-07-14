@@ -136,11 +136,9 @@ questionSchema.index({
   course: 1,
   subject: 1,
   topic: 1,
-});
-
-questionSchema.index({
   pyqYear: 1,
   difficulty: 1,
 });
+
 
 export default mongoose.model("Question", questionSchema);
