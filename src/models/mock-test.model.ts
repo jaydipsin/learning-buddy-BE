@@ -96,6 +96,12 @@ const mockTestSchema = new mongoose.Schema(
 mockTestSchema.index({
   course: 1,
   isPublic: 1,
+  sourceType: 1,
+  title: "text",
+  "presetMeta.pyqYears": 1,
+  "presetMeta.subjects": 1,
+  "presetMeta.topics": 1,
+  "presetMeta.difficulty": 1,
 });
 
 const mockTestTimerSchema = new mongoose.Schema(

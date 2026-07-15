@@ -11,6 +11,7 @@ import indexRoute from "./src/routes/index.routes.js";
 import authRoute from "./src/routes/auth.route.js";
 import { globalErrorHandler } from "./src/middlewares/error-handler.middleware.js";
 import { authMiddleware } from "./src/middlewares/auth.middleware.js";
+import courseRoute from "./src/routes/course.route.js";
 
 // Load environment variables
 dotenv.config();
@@ -34,7 +35,9 @@ app.use(cookieParser());
 app.use(limiter);
 // --- Routes ---
 app.use("/auth", authRoute);
+app.use("/api", courseRoute);
 app.use("/api", authMiddleware, indexRoute);
+
 
 // --- Global Error Handler ---
 app.use(globalErrorHandler);
