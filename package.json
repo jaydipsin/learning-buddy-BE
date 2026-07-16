@@ -25,6 +25,8 @@
     "newman": "^6.2.2",
     "nodemailer": "^8.0.5",
     "nodemon": "^3.1.11",
+    "passport": "^0.7.0",
+    "passport-google-oauth20": "^2.0.0",
     "zod": "^4.3.6"
   },
   "devDependencies": {
@@ -34,6 +36,8 @@
     "@types/express": "^5.0.6",
     "@types/jsonwebtoken": "^9.0.10",
     "@types/node": "^25.5.0",
+    "@types/passport": "^1.0.17",
+    "@types/passport-google-oauth20": "^2.0.17",
     "tsx": "^4.21.0",
     "typescript": "^6.0.2"
   }
