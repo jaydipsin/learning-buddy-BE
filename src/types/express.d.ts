@@ -7,11 +7,16 @@ interface IReqUSer {
   role: string;
 }
 
-// Extend Express Request
+// Extend Express Request and User (since Passport overrides Request.user to be of type Express.User)
 declare global {
   namespace Express {
+    interface User {
+      _id: any;
+      email: string;
+      role: string;
+    }
     interface Request {
-      user?: IReqUSer; // Optional because not all routes need auth
+      user?: User; // Optional because not all routes need auth
     }
   }
 }

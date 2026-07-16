@@ -2,6 +2,7 @@ import express, { Request, Response, NextFunction } from "express";
 import cors from "cors";
 import dotenv from "dotenv";
 import cookieParser from "cookie-parser";
+import passport from "./src/config/passport.js";
 import { limiter } from "./src/middlewares/limiter.js";
 
 // Note: If your tsconfig uses "moduleResolution": "nodenext",
@@ -29,6 +30,7 @@ app.use(
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 app.use(cookieParser());
+app.use(passport.initialize());
 
 // Rate Limiting Middleware
 

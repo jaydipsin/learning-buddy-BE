@@ -6,28 +6,36 @@ export const handleUserProfile = async (
   res: Response,
   next: NextFunction,
 ) => {
-  const dbUser = await getUserProfileService(req.user._id);
+  try {
+    const dbUser = await getUserProfileService(req.user._id);
 
-  // const userData = {
-  //   id: dbUser._id,
-  //   userName: dbUser.userName,
-  //   email: dbUser.email,
-  //   organizationName: dbUser.organizationName,
-  //   parentEmail: dbUser.parentEmail,
-  //   role: dbUser.role,
-  //   course: dbUser.course?.map((course) => ({
-  //     id: course._id,
-  //     name: course.name,
-  //     isCurrentlyActive: course.isCurrentlyActive,
-  //     subjects: course.subjects.map((subject) => ({
-  //       id: subject._id,
-  //       name: subject.name,
-  //     })),
-  //   })),
-  //   streak: dbUser.streak,
-  //   isPremium: dbUser.isPremium,
-  // }
+    const userData = {
+      id: dbUser._id,
+      userName: dbUser.userName,
+      email: dbUser.email,
+      organizationName: dbUser.organizationName,
+      parentNumber: dbUser.parentNumber,
+      role: dbUser.role,
+      course: dbUser.course?.map((course: any) => ({
+        id: course._id,
+        name: course.name,
+        isCurrentlyActive: course.isCurrentlyActive,
+        subjects: course.subjects.map((subject: any) => ({
+          id: subject._id,
+          name: subject.name,
+        })),
+      })),
+      streak: dbUser.streak,
+      isPremium: dbUser.isPremium,
+    };
 
-
-  // res.status(200).json(userData);
+    return res.status(200).json({
+      message: "User profile fetched successfully",
+      data: {
+        userData,
+      },
+    });
+  } catch (error) {
+    next(error);
+  }
 };

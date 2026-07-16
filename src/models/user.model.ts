@@ -1,7 +1,7 @@
-import mongoose from "mongoose";
+import mongoose, { Document } from "mongoose";
 
-export interface IUser {
-  _id: mongoose.Types.ObjectId;
+export interface IUser extends Document {
+  googleId?: string;
   userName: string;
   email: string;
   password?: string;
@@ -18,7 +18,7 @@ export interface IUser {
   airRank?: number; // Optional field to store AI-generated rank for the user on the basis of their overall performance across all topics
   activeCourse: mongoose.Types.ObjectId;
 
-  role: "admin" | "teacher" | "student" | "parent";
+  role: "admin" | "teacher" | "student" | "parent" | null;
   progress?: {
     accuracy: number;
     attempts: number;
@@ -37,6 +37,11 @@ export interface IUser {
 
 const userSchema = new mongoose.Schema(
   {
+    googleId: {
+      type: String,
+      unique: true,
+      trim: true,
+    },
     userName: {
       type: String,
       required: [true, "Username is required"],
@@ -120,9 +125,7 @@ const userSchema = new mongoose.Schema(
     },
     role: {
       type: String,
-      required: true,
-      enum: ["admin", "teacher", "student", "parent"], // Example: restricts roles to specific values
-      default: "student",
+      enum: ["admin", "teacher", "student", "parent", null], // Example: restricts roles to specific values
     },
     streak: {
       type: Number,
@@ -149,6 +152,7 @@ const userSchema = new mongoose.Schema(
     toObject: {
       transform: (doc, ret) => {
         delete ret.password;
+        delete ret.googleId;
         delete ret.refreshToken;
         delete ret.resetToken;
         delete ret.__v; 

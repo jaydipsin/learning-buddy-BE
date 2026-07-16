@@ -13,6 +13,7 @@ import { loginSchema, registerSchema } from "../validators/auth.validator.js";
 import { asyncHandler } from "../middlewares/async-handler.middleware.js";
 import { transactionMiddleware } from "../middlewares/transaction.middleware.js";
 import { authMiddleware } from "../middlewares/auth.middleware.js";
+import passport from "passport";
 const router = express.Router();
 
 router.post(
@@ -50,5 +51,40 @@ router.post(
   transactionMiddleware,
   asyncHandler(handleOtpVerification),
 );
+
+// Google social login route
+
+router.get("/google", passport.authenticate("google", { scope: ["profile", "email"], session: false }));
+
+router.get("/callback/google", (req, res, next) => {
+  passport.authenticate("google", { session: false }, async (err: any, user: any) => {
+    if (err || !user) {
+      console.error("Google authentication error:", err);
+      return res.redirect("http://localhost:4200/login?error=google_auth_failed");
+    }
+    try {
+      const { generateAccessToken, generateRefreshToken } = await import("../utils/generate-token.js");
+      const { cookiesConfigration } = await import("../helper/cookie-config.js");
+
+      const accessToken = generateAccessToken(user);
+      const refreshToken = generateRefreshToken(user);
+
+      // Save refresh token to user database
+      user.refreshToken = refreshToken;
+      await user.save();
+
+      // Set cookie
+      res.cookie("refreshToken", refreshToken, cookiesConfigration);
+
+      // Redirect to frontend dashboard (or login page first to save credentials)
+      return res.redirect(`http://localhost:4200/login?token=${accessToken}`);
+    } catch (error) {
+      console.error("Error generating tokens for Google user:", error);
+      return res.redirect("http://localhost:4200/login?error=token_generation_failed");
+    }
+  })(req, res, next);
+});
+
+
 
 export default router;
