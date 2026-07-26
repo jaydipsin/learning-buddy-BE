@@ -13,6 +13,11 @@ import { getClientIpAddress } from "../utils/helper.js";
 
 dotenv.config();
 
+
+// ---------------------------------------------------------------
+// * Handle user registration, login, logout, and OTP verification
+// ---------------------------------------------------------------
+
 export const handleRegister = async (req: Request, res: Response) => {
   const body = req.body;
 
