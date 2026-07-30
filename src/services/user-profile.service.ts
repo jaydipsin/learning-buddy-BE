@@ -10,20 +10,16 @@ export const completeProfileService = async (userData: ICompleteProfileRequest) 
         }, {
             $set: {
                 userName: userData.userName,
-                parentNumber: userData.parentNumber,
-                organizationName: userData.organizationName,
                 avatar: userData.avatar,
+                role: userData.role,
                 activeCourse: userData.course?.at(0),
                 course: userData.course,
-                organizationEmail: userData.organizationEmail,
             }
-        })
+        }, { new: true })
 
         if (!user) {
             throw new ApiError("User not found", 404);
         }
-
-        await user.save();
 
         return user;
 

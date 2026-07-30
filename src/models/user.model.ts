@@ -7,10 +7,6 @@ export interface IUser extends Document {
   password?: string;
   refreshToken?: string;
   resetToken?: string;
-  organizationName: string;
-  parentNumber: string;
-  studentEmail?: string;
-  organizationEmail?: string;
   streak?: number;
   isUserVerified: boolean;
   // Updated course structure to match the new schema
@@ -18,7 +14,7 @@ export interface IUser extends Document {
   airRank?: number; // Optional field to store AI-generated rank for the user on the basis of their overall performance across all topics
   activeCourse: mongoose.Types.ObjectId;
 
-  role: "admin" | "teacher" | "student" | "parent" | null;
+  role: "admin" | "student" | null;
   progress?: {
     accuracy: number;
     attempts: number;
@@ -75,23 +71,7 @@ const userSchema = new mongoose.Schema(
       type: String,
       select: false,
     },
-    organizationName: {
-      type: String,
-      trim: true,
-    },
-    parentNumber: {
-      type: String,
-    },
-    studentEmail: {
-      type: String,
-      lowercase: true,
-      trim: true,
-    },
-    organizationEmail: {
-      type: String,
-      lowercase: true,
-      trim: true,
-    },
+
     course: [
       {
         type: mongoose.Schema.Types.ObjectId,
@@ -125,7 +105,9 @@ const userSchema = new mongoose.Schema(
     },
     role: {
       type: String,
-      enum: ["admin", "teacher", "student", "parent", null], // Example: restricts roles to specific values
+      enum: ["admin", "student", "ADMIN", "STUDENT", null],
+      lowercase: true,
+      trim: true,
     },
     streak: {
       type: Number,
