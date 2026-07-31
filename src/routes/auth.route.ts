@@ -77,7 +77,7 @@ router.get("/callback/google", (req, res, next) => {
       res.cookie("refreshToken", refreshToken, cookiesConfigration);
 
       // Redirect to frontend dashboard (or login page first to save credentials)
-      return res.redirect(`http://localhost:4200/complete-profile?token=${accessToken}`);
+      return res.redirect(`http://localhost:4200/auth/complete-profile?token=${accessToken}`);
     } catch (error) {
       console.error("Error generating tokens for Google user:", error);
       return res.redirect("http://localhost:4200/login?error=token_generation_failed");

@@ -4,11 +4,7 @@ export interface IUserProfile {
   _id: Types.ObjectId;
   email: string;
   userName: string;
-  organizationName?: string;
-  parentNumber?: string;
-  studentEmail?: string;
-  organizationEmail?: string;
-  role: "admin" | "teacher" | "student" | "parent";
+  role: "admin" | "student";
   course: Types.ObjectId[];
   activeCourse: Types.ObjectId | null;
   streak: number;

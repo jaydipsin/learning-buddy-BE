@@ -43,7 +43,7 @@ passport.use(new GoogleStrategy({
                     email,
                     userName: displayName.toLowerCase().replace(/\s+/g, '_'),
                     isUserVerified: true,
-                    role: null,
+                    role: "student",
                     password: "[PASSWORD]",
                     course: [],
                     activeCourse: null

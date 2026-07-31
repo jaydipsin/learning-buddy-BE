@@ -35,9 +35,11 @@ export const registerUserService = async (
   });
   console.log("Existing user:", existingUser);
   if (existingUser) {
+    console.log("verfied")
     if (existingUser.isUserVerified) {
       throw new ApiError("Account already exists", 409);
     } else {
+      console.log("unverfied")
       await generateOtpService(existingUser.email, existingUser._id);
       throw new ApiError("Account exists but is not verified. OTP sent again. Try to login and verify with otp", 409);
     }
@@ -61,10 +63,6 @@ export const registerUserService = async (
     userName: userData.userName,
     email: userData.email,
     password: hashPassword,
-    organizationName: userData.organizationName,
-    parentNumber: userData.parentNumber,
-    studentEmail: userData.studentEmail,
-    organizationEmail: userData.organizationEmail,
     course: filteredCourseIds,
     activeCourse: filteredCourseIds[0],
     role: userData.role,
@@ -83,10 +81,6 @@ export const registerUserService = async (
     _id: newUser._id,
     email: newUser.email,
     userName: newUser.userName,
-    organizationName: newUser.organizationName,
-    parentNumber: newUser.parentNumber,
-    studentEmail: newUser.studentEmail,
-    organizationEmail: newUser.organizationEmail,
     course: newUser.course,
     streak: newUser.streak,
     role: newUser.role,
@@ -124,6 +118,25 @@ export const loginUserService = async (
     throw new ApiError("Invalid  password", 401);
   }
 
+  if (!user.isUserVerified) {
+    await generateOtpService(user.email, user._id);
+    return {
+      accessToken: null,
+      userData: {
+        _id: user._id,
+        email: user.email,
+        userName: user.userName,
+        course: user.course,
+        streak: user.streak,
+        activeCourse: user.activeCourse,
+        role: user.role,
+        isUserVerified: user.isUserVerified,
+        isPremium: user.isPremium,
+      },
+      message: "User is not verified. OTP sent again. Try to login and verify with otp",
+    }
+  }
+
   const refreshToken = generateRefreshToken({
     _id: user._id,
     email: user.email,
@@ -139,8 +152,8 @@ export const loginUserService = async (
 
   // need to uncomment for production
 
-  // const loginDateTime = new Date();
-  // const ipAddress = metadata?.ipAddress || "Unknown IP";
+  const loginDateTime = new Date();
+  const ipAddress = metadata?.ipAddress || "Unknown IP";
 
   // void sendEmail(user.email, LOGIN_NOTIFICATION_EMAIL_SUBJECT, {
   //   text: buildLoginNotificationEmailText({ loginDateTime, ipAddress }),
@@ -153,10 +166,6 @@ export const loginUserService = async (
     _id: user._id,
     email: user.email,
     userName: user.userName,
-    organizationName: user.organizationName,
-    parentNumber: user.parentNumber,
-    studentEmail: user.studentEmail,
-    organizationEmail: user.organizationEmail,
     course: user.course,
     streak: user.streak,
     activeCourse: user.activeCourse,

@@ -13,14 +13,12 @@ export const handleUserProfile = async (
       id: dbUser._id,
       userName: dbUser.userName,
       email: dbUser.email,
-      organizationName: dbUser.organizationName,
-      parentNumber: dbUser.parentNumber,
       role: dbUser.role,
       course: dbUser.course?.map((course: any) => ({
         id: course._id,
         name: course.name,
         isCurrentlyActive: course.isCurrentlyActive,
-        subjects: course.subjects.map((subject: any) => ({
+        subjects: course?.subjects?.map((subject: any) => ({
           id: subject._id,
           name: subject.name,
         })),
