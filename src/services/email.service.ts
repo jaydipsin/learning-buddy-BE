@@ -46,19 +46,21 @@ export const sendOtpEmail = async (
   subject: string,
   content: string | SendEmailContent,
 ) => {
-  // const normalizedContent: SendEmailContent =
-  //   typeof content === "string" ? { text: content } : content;
+  const normalizedContent: SendEmailContent =
+    typeof content === "string" ? { text: content } : content;
 
-  // if (!normalizedContent.text && !normalizedContent.html) {
-  //   throw new Error("Email content is required.");
-  // }
+  if (!normalizedContent.text && !normalizedContent.html) {
+    throw new Error("Email content is required.");
+  }
 
-  // await transporter.sendMail({
-  //   from: process.env.EMAIL_USER,
-  //   to,
-  //   subject,
-  //   text: normalizedContent.text,
-  //   html: normalizedContent.html,
-  // });
+  console.log("Email content", normalizedContent);
+
+  await transporter.sendMail({
+    from: process.env.EMAIL_USER,
+    to,
+    subject,
+    text: normalizedContent.text,
+    html: normalizedContent.html,
+  });
   console.log(`OTP email sent to ${to} with subject "${content}"`);
 };

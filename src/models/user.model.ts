@@ -36,6 +36,7 @@ const userSchema = new mongoose.Schema(
     googleId: {
       type: String,
       unique: true,
+      sparse: true,
       trim: true,
     },
     userName: {
@@ -59,7 +60,9 @@ const userSchema = new mongoose.Schema(
     },
     password: {
       type: String,
-      required: [true, "Password is required"],
+      required: function (this: any) {
+        return !this.googleId;
+      },
       minlength: 8,
       select: false, // Prevents password from being returned in queries by default
     },
@@ -126,7 +129,7 @@ const userSchema = new mongoose.Schema(
         delete ret.password;
         delete ret.refreshToken;
         delete ret.resetToken;
-        delete ret.__v; 
+        delete ret.__v;
         return ret;
       },
     },
@@ -137,7 +140,7 @@ const userSchema = new mongoose.Schema(
         delete ret.googleId;
         delete ret.refreshToken;
         delete ret.resetToken;
-        delete ret.__v; 
+        delete ret.__v;
         return ret;
       },
     },

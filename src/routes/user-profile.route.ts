@@ -6,7 +6,7 @@ import { validate } from "../middlewares/validate.middleware.js";
 import { completeProfileValidator } from "../validators/complete-profile.validator.js";
 const router = express.Router()
 
-router.put("/complete-profile", validate(completeProfileValidator), asyncHandler(handleCompleteProfile))
+router.put("/complete-profile", authMiddleware, validate(completeProfileValidator), asyncHandler(handleCompleteProfile))
 
 export default router;
 
