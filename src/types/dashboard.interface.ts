@@ -55,7 +55,8 @@ export interface ILastMockTestDetails {
     timeLimit: number; // in seconds
   };
   subjectWisePerformance: {
-    subject: string;
+    subjectName: string;
+    subjectId: string;
     score: number;
     marksObtained: number;
     // totalMarks: number;

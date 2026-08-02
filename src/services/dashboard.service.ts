@@ -28,7 +28,9 @@ export const getDashboardDataService = async (userId: string) => {
   if (lastMockTest) {
     lastMockTestAttempts = await TestAttempt.find({
       $and: [{ userId: userId }, { testId: lastMockTest?._id }],
-    }).sort({ createdAt: -1 });
+    })
+      .sort({ createdAt: -1 })
+      .populate("subjectWisePerformance.subject", "name");
   }
 
   const lastMockTestAttemptDetails: ILastMockTestDetails | null =
@@ -58,11 +60,12 @@ export const getDashboardDataService = async (userId: string) => {
           percentile: 0, // Placeholder, calculate based on the user's score and the scores of other users who took the same mock test
         },
         subjectWisePerformance:
-          lastMockTestAttempts[0].subjectWisePerformance.map((perf) => ({
-            subject: perf.subject.toString(), // Convert ObjectId to string
+          lastMockTestAttempts[0].subjectWisePerformance.map((perf: any) => ({
+            subjectId: typeof perf.subject === "object" && perf.subject?._id ? perf.subject._id.toString() : (perf.subject?.toString() || ""),
+            subjectName: typeof perf.subject === "object" && perf.subject?.name ? perf.subject.name : "Subject",
             score: perf.score,
             marksObtained: (perf.score / 100) * lastMockTest.totalMarks, // Calculate marks obtained based on the percentage score for the subject
-            averageTimePerQuestion: perf.timeTaken / perf.attempted, // Calculate average time per question for the subject
+            averageTimePerQuestion: perf.attempted ? perf.timeTaken / perf.attempted : 0, // Calculate average time per question for the subject
             idealTime: perf.totalNumberOfQuestions * 30, // NOTE : This is for the palceholde and the ideal time is as per what ecxam we are giving
             timeTaken: perf.timeTaken,
             percentile: 0, // Placeholder, calculate based on the user's score for the subject and the scores of other users who took the same mock test
@@ -91,9 +94,9 @@ export const getDashboardDataService = async (userId: string) => {
     recentMockTests: recentMockTests.map((attempt) => ({
       _id: attempt._id.toString(),
       date: attempt.submittedAt,
-      mockTestType: lastMockTest.sourceType, // Assuming all attempts are for the same mock test, you can modify this if users can attempt different mock tests
-      mockTestLabel: lastMockTest.title, // Assuming all attempts are for the same mock test, you can modify this if users can attempt different mock tests
-      percentile: 0, // Placeholder, calculate based on the user's score and the scores of other users who took the same mock test
+      mockTestType: (attempt.testId as any)?.sourceType || lastMockTest?.sourceType || "Mock",
+      mockTestLabel: (attempt.testId as any)?.title || lastMockTest?.title || "Mock Test",
+      percentile: 0,
       score: attempt.score,
     })),
     strengthAreas: [], // NOTE : Placeholder, analyze the user's performance across all mock tests to identify strong topics or question types

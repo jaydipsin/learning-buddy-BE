@@ -71,15 +71,18 @@ export const generateMockTest = async ({
   // FUTURE: Need to extract question based on student performance
   const perYear = Math.floor(questionCount / (pyqYears?.length || 1));
   const remainder = questionCount % (pyqYears?.length || 1);
+  let selectedQuestionIds = [];
+
   let promises: Promise<any[]>[] = [];
   if (pyqYears?.length) {
-    promises = pyqYears.map((year, index) => {
+    promises = pyqYears.map(async (year, index) => {
       const size = perYear + (index < remainder ? 1 : 0);
-      return questionsModel.aggregate([
+      const questions = await questionsModel.aggregate([
         {
           $match: {
             ...matchQuery,
             pyqYear: year,
+            _id: { $nin:selectedQuestionIds },
           },
         },
         {
@@ -88,7 +91,14 @@ export const generateMockTest = async ({
           },
         },
       ]);
+
+      const newId = questions.map((q) => q._id);
+      selectedQuestionIds = [...selectedQuestionIds, ...newId];
+      
+      return questions;
+
     });
+
   }
 
   const results = await Promise.all(promises);
@@ -145,7 +155,6 @@ export const generateMockTest = async ({
     expiresAt: expirationDate,
   });
 
-  await mockTestTimer.save();
 
   return {
     success: true,
