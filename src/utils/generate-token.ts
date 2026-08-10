@@ -3,8 +3,7 @@ import {
   JWT_ACCESS_SECRET_KEY,
   JWT_REFRESH_SECRET_KEY,
 } from "./global.config.js";
-import { IUser } from "../models/user.model.js";
-import mongoose from "mongoose";
+import crypto from "crypto";
 import { IJwtPayload, ITokenData } from "../types/jwt.interface.js";
 
 const ensureSecrets = () => {
@@ -53,5 +52,19 @@ const getUserFromRefreshToken = (token: string): IJwtPayload => {
   return user;
 };
 
-export { generateAccessToken, generateRefreshToken, getUserFromRefreshToken };
+const generateResetPasswordToken = (data: ITokenData) => {
+  const randomBytes = crypto.randomBytes(32).toString("hex");
+  const rawPayload = `${data._id.toString()}-${data.email}-${data.role}-${Date.now()}-${randomBytes}`;
+  const token = crypto.createHash("sha256").update(rawPayload).digest("hex");
+  const resetTokenExpiresTime = new Date(Date.now() + 10 * 60 * 1000);
+  const hashedToken = crypto.createHash("sha256").update(token).digest("hex");
+  return {
+    token,
+    hashedToken,
+    resetTokenExpiresTime,
+  };
+};
+
+
+export { generateAccessToken, generateRefreshToken, getUserFromRefreshToken, generateResetPasswordToken };
 

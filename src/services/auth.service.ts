@@ -1,6 +1,7 @@
 import {
   generateAccessToken,
   generateRefreshToken,
+  generateResetPasswordToken,
 } from "../utils/generate-token.js";
 import User, { IUser } from "../models/user.model.js";
 import bcrypt from "bcrypt";
@@ -20,11 +21,14 @@ import { IAuthResponse, IUserProfile } from "../types/auth.interface.js";
 import mongoose from "mongoose";
 import crypto from "crypto";
 import Otp from "../models/otp.model.js";
-import { sendOtpEmail } from "./email.service.js";
+import { sendOtpEmail, sendPasswordResetEmail } from "./email.service.js";
 import {
   buildOtpVerificationEmailHtml,
+  buildPasswordResetEmailHtml,
   OTP_VERIFICATION_EMAIL_SUBJECT,
+  PASSWORD_RESET_EMAIL_SUBJECT,
 } from "../constants.js";
+
 
 export const registerUserService = async (
   userData: IRegisterRequest,
@@ -272,6 +276,106 @@ export const verifyOtpService = async (email: string, otp: string) => {
     throw new ApiError("Internal server error", 500);
   }
 };
+
+export const forgotPasswordService = async (email: string) => {
+  const user = await User.findOne({ email }).select(
+    "+resetToken +resetTokenExpires",
+  );
+
+  if (!user) {
+    return {
+      message:
+        "If an account with that email exists, a password reset link has been sent.",
+    };
+  }
+
+  if (!user.isUserVerified) {
+    throw new ApiError(
+      "Please verify your email before resetting your password.",
+      403,
+    );
+  }
+
+  if (
+    user.resetToken &&
+    user.resetTokenExpires &&
+    user.resetTokenExpires > new Date()
+  ) {
+    return {
+      message:
+        "A password reset link has already been sent. Please check your email.",
+    };
+  }
+
+  const resetToken = generateResetPasswordToken({
+    _id: user._id.toString(),
+    email: user.email,
+    role: user.role,
+  });
+
+  user.resetToken = resetToken.hashedToken;
+  user.resetTokenExpires = resetToken.resetTokenExpiresTime;
+  await user.save();
+
+  const baseUrl = process.env.CLIENT_URL || "http://localhost:8100";
+  const resetUrl = `${baseUrl}/reset-password?token=${resetToken.token}`;
+
+  const resetEmailHtml = buildPasswordResetEmailHtml({ resetUrl });
+  await sendPasswordResetEmail(user.email, PASSWORD_RESET_EMAIL_SUBJECT, {
+    html: resetEmailHtml,
+  });
+
+  return {
+    message: "Password reset link sent successfully.",
+  };
+};
+
+export const resetPasswordService = async (
+  token: string,
+  newPassword: string,
+) => {
+  try {
+    const hashedToken = crypto
+      .createHash("sha256")
+      .update(token)
+      .digest("hex");
+
+    const user = await User.findOne({
+      resetToken: hashedToken,
+    }).select("+resetToken +resetTokenExpires +password");
+
+    if (!user) {
+      throw new ApiError("Invalid or expired reset token", 400);
+    }
+
+    if (!user.resetTokenExpires || user.resetTokenExpires < new Date()) {
+      user.resetToken = undefined;
+      user.resetTokenExpires = undefined;
+      await user.save();
+      throw new ApiError(
+        "Password reset token has expired. Please request a new one.",
+        400,
+      );
+    }
+
+    const hashPassword = await bcrypt.hash(newPassword, 10);
+    user.password = hashPassword;
+    user.resetToken = undefined;
+    user.resetTokenExpires = undefined;
+    await user.save();
+
+    return {
+      message: "Password reset successful",
+    };
+  } catch (error) {
+    if (error instanceof ApiError) {
+      throw error;
+    }
+    console.error("Error resetting password:", error);
+    throw new ApiError("Internal server error", 500);
+  }
+};
+
 
 export const logoutUserService = async ({
   refreshToken,

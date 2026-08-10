@@ -34,6 +34,19 @@ export const loginSchema = z.object({
   password: z.string().min(8, "Password must be at least 8 characters long"),
 });
 
+export const forgotPasswordSchema = z.object({
+  email: z.string().min(1, "Email is required").email("Invalid email address"),
+});
+
+export const resetPasswordSchema = z.object({
+  newPassword: z.string().min(8, "Password must be at least 8 characters long"),
+  confirmNewPassword: z.string().min(8, "Confirm password must be at least 8 characters long"),
+}).refine((data) => data.newPassword === data.confirmNewPassword, {
+  message: "Passwords do not match",
+  path: ["confirmNewPassword"],
+}
+);
+
 export type IRegisterRequest = z.infer<typeof registerSchema>;
 export type ILoginRequest = z.infer<typeof loginSchema>;
 export type ILogoutParams = {
