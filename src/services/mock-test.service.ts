@@ -33,14 +33,18 @@ export const generateMockTest = async ({
   };
 
   if (subject) {
-    matchQuery.subject = subject;
+    if (Array.isArray(subject)) {
+      matchQuery.subject = { $in: subject };
+    } else {
+      matchQuery.subject = subject;
+    }
   }
 
   if (topic) {
     matchQuery.topic = topic;
   }
 
-  if (difficulty) {
+  if (difficulty && difficulty !== "adaptive") {
     matchQuery.difficulty = difficulty;
   }
 
@@ -82,7 +86,7 @@ export const generateMockTest = async ({
           $match: {
             ...matchQuery,
             pyqYear: year,
-            _id: { $nin:selectedQuestionIds },
+            _id: { $nin: selectedQuestionIds },
           },
         },
         {
@@ -96,9 +100,22 @@ export const generateMockTest = async ({
       selectedQuestionIds = [...selectedQuestionIds, ...newId];
       
       return questions;
-
     });
-
+  } else {
+    const fetchQuestions = async () => {
+      const questions = await questionsModel.aggregate([
+        {
+          $match: matchQuery,
+        },
+        {
+          $sample: {
+            size: questionCount,
+          },
+        },
+      ]);
+      return questions;
+    };
+    promises.push(fetchQuestions());
   }
 
   const results = await Promise.all(promises);
@@ -123,7 +140,7 @@ export const generateMockTest = async ({
     createdBy: new mongoose.Types.ObjectId(userId),
     presetMeta: {
       pyqYears,
-      subjects: subject ? [subject] : [],
+      subjects: subject ? (Array.isArray(subject) ? subject : [subject]) : [],
       topics: topic ? [topic] : [],
       difficulty,
       questionCount: questions.length,

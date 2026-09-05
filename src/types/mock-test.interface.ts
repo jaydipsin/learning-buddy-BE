@@ -34,7 +34,7 @@ export interface IMockTest extends Document {
 
 export interface IGenerateMockTestPayload {
   courseId: string;
-  subject?: string;
+  subject?: string | string[];
   topic?: string;
   pyqYears?: number[];
   difficulty?: string;

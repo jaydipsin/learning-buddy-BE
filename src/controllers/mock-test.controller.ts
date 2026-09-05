@@ -24,7 +24,7 @@ export const getMockTest = async (
     pyqYears,
     difficulty,
     isPublic,
-    sourceType: TEST_CREATION_SOURCE_TYPE.ADMIN_CREATED
+    sourceType: isAdmin
       ? TEST_CREATION_SOURCE_TYPE.ADMIN_CREATED
       : TEST_CREATION_SOURCE_TYPE.USER_CREATED,
     userId: req.user._id,
