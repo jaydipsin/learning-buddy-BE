@@ -23,7 +23,7 @@ const PORT = process.env.PORT || 5000;
 // --- Global Middlewares ---
 app.use(
   cors({
-    origin: "http://localhost:4200",
+    origin: "http://localhost:8100",
     credentials: true,
   }),
 );

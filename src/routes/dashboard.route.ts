@@ -7,7 +7,7 @@ import { chatWithAIMentor } from "../controllers/ai.controller.js";
 
 const router = express.Router();
 
-router.get("/", asyncHandler(getDashboardData));
+router.get("/", authMiddleware, asyncHandler(getDashboardData));
 router.post(
   "/chat-with-ai-mentor",
   authMiddleware,

@@ -197,3 +197,49 @@ export const buildLoginNotificationEmailText = ({
     "If this was not you, please change your password immediately.",
   ].join("\n");
 };
+
+export const PASSWORD_RESET_EMAIL_SUBJECT = "Reset Your Password";
+
+export const buildPasswordResetEmailHtml = ({
+  resetUrl,
+  expiryMinutes = 10,
+  appName = "Learning Buddy",
+}: {
+  resetUrl: string;
+  expiryMinutes?: number;
+  appName?: string;
+}) => {
+  const safeResetUrl = escapeHtml(resetUrl);
+  const safeAppName = escapeHtml(appName);
+
+  return `
+		<div style="font-family: Arial, sans-serif; background-color: #f3f4f6; padding: 40px 20px;">
+			<div style="max-width: 600px; margin: 0 auto; background-color: #ffffff; border-radius: 12px; overflow: hidden; border: 1px solid #e5e7eb;">
+				<div style="background-color: #111827; padding: 32px 24px; text-align: center;">
+					<h1 style="margin: 0; color: #ffffff; font-size: 28px;">${safeAppName}</h1>
+				</div>
+				<div style="padding: 40px 32px;">
+					<h2 style="margin-top: 0; color: #111827; font-size: 24px;">Reset Your Password</h2>
+					<p style="color: #4b5563; font-size: 16px; line-height: 1.6;">
+						We received a request to reset your password. Click the button below to set a new password:
+					</p>
+					<div style="margin: 32px 0; text-align: center;">
+						<a href="${safeResetUrl}" style="display: inline-block; padding: 14px 28px; background-color: #2563eb; color: #ffffff; text-decoration: none; border-radius: 8px; font-weight: bold; font-size: 16px;">
+							Reset Password
+						</a>
+					</div>
+					<p style="color: #6b7280; font-size: 14px; line-height: 1.6;">
+						This password reset link will expire in ${expiryMinutes} minutes.
+					</p>
+					<p style="color: #9ca3af; font-size: 13px;">
+						If you did not request a password reset, you can safely ignore this email.
+					</p>
+				</div>
+				<div style="padding: 20px; text-align: center; background-color: #f9fafb; color: #9ca3af; font-size: 13px;">
+					© ${safeAppName}. All rights reserved.
+				</div>
+			</div>
+		</div>
+	`.trim();
+};
+

@@ -7,6 +7,7 @@ export interface IUser extends Document {
   password?: string;
   refreshToken?: string;
   resetToken?: string;
+  resetTokenExpires?: Date;
   streak?: number;
   isUserVerified: boolean;
   // Updated course structure to match the new schema
@@ -75,6 +76,11 @@ const userSchema = new mongoose.Schema(
       select: false,
     },
 
+    resetTokenExpires: {
+      type: Date,
+      select: false,
+    },
+
     course: [
       {
         type: mongoose.Schema.Types.ObjectId,
@@ -129,6 +135,7 @@ const userSchema = new mongoose.Schema(
         delete ret.password;
         delete ret.refreshToken;
         delete ret.resetToken;
+        delete ret.resetTokenExpires;
         delete ret.__v;
         return ret;
       },
@@ -140,6 +147,7 @@ const userSchema = new mongoose.Schema(
         delete ret.googleId;
         delete ret.refreshToken;
         delete ret.resetToken;
+        delete ret.resetTokenExpires;
         delete ret.__v;
         return ret;
       },

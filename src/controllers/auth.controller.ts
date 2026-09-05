@@ -4,12 +4,22 @@ import { cookiesConfigration } from "../helper/cookie-config.js";
 import { Request, Response } from "express";
 import { ApiError } from "../utils/ApiError.js";
 import {
+  forgotPasswordService,
   loginUserService,
   logoutUserService,
   registerUserService,
+  resetPasswordService,
   verifyOtpService,
 } from "../services/auth.service.js";
+
 import { getClientIpAddress } from "../utils/helper.js";
+import User from "../models/user.model.js";
+import { generateResetPasswordToken } from "../utils/generate-token.js";
+import { sendPasswordResetEmail } from "../services/email.service.js";
+import {
+  buildPasswordResetEmailHtml,
+  PASSWORD_RESET_EMAIL_SUBJECT,
+} from "../constants.js";
 
 dotenv.config();
 
@@ -85,4 +95,26 @@ export const handleOtpVerification = async (req: Request, res: Response) => {
   });
 };
 
-export const handleForgotPassword = async (req: Request, res: Response) => { };
+export const handleForgotPassword = async (req: Request, res: Response) => {
+  const { email } = req.body;
+
+  if (!email) {
+    throw new ApiError("Email is required", 400);
+  }
+
+  const result = await forgotPasswordService(email);
+  return res.status(200).json(result);
+};
+
+export const resetPassword = async (req: Request, res: Response) => {
+  const { newPassword, confirmNewPassword } = req.body;
+  const token = (req.params.token || req.query.token || req.body.token) as string;
+
+  if (!token) {
+    throw new ApiError("Reset password token is required", 400);
+  }
+
+  const resetPasswordResult = await resetPasswordService(token, newPassword);
+  return res.status(200).json(resetPasswordResult);
+};
+
