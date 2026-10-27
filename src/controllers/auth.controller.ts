@@ -13,13 +13,6 @@ import {
 } from "../services/auth.service.js";
 
 import { getClientIpAddress } from "../utils/helper.js";
-import User from "../models/user.model.js";
-import { generateResetPasswordToken } from "../utils/generate-token.js";
-import { sendPasswordResetEmail } from "../services/email.service.js";
-import {
-  buildPasswordResetEmailHtml,
-  PASSWORD_RESET_EMAIL_SUBJECT,
-} from "../constants.js";
 
 dotenv.config();
 

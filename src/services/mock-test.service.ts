@@ -6,8 +6,12 @@ import TestAttempt from "../models/test-attempt.model.js";
 import {
   IGenerateMockTestPayload,
   IGenerateMockTestResponse,
+  IMockTestGenerationJobPayload,
+  IMockTestGenerationJobResponse,
+  MockTestGenerationJobStatus,
 } from "../types/mock-test.interface.js";
 import { MockTest, MockTestTimer } from "../models/mock-test.model.js";
+import MockTestGenerationJob from "../models/mock-test-generation-job.model.js";
 
 export const generateMockTest = async ({
   courseId,
@@ -18,7 +22,8 @@ export const generateMockTest = async ({
   isPublic,
   sourceType,
   userId,
-}: IGenerateMockTestPayload): Promise<IGenerateMockTestResponse> => {
+}: IGenerateMockTestPayload, onProgress?: (progress: number, stage: string) => Promise<void> | void): Promise<IGenerateMockTestResponse> => {
+  await onProgress?.(10, "validating-configuration");
   // Fetch the Course Details
   const course = await Course.findById(courseId);
   if (!course) {
@@ -70,6 +75,8 @@ export const generateMockTest = async ({
       400,
     );
   }
+
+  await onProgress?.(25, "selecting-questions");
 
   // Fetch random questions based on the filters For Now
   // FUTURE: Need to extract question based on student performance
@@ -126,6 +133,8 @@ export const generateMockTest = async ({
     throw new ApiError("No questions found for the selected filters", 404);
   }
 
+  await onProgress?.(75, "saving-mock-test");
+
   // create the mock test
   const mockTest = new MockTest({
     isPublic: isPublic,
@@ -172,6 +181,7 @@ export const generateMockTest = async ({
     expiresAt: expirationDate,
   });
 
+  await onProgress?.(95, "creating-test-attempt");
 
   return {
     success: true,
@@ -182,11 +192,110 @@ export const generateMockTest = async ({
   };
 };
 
+export const createMockTestGenerationJob = async (
+  payload: IMockTestGenerationJobPayload,
+): Promise<IMockTestGenerationJobResponse> => {
+  const job = await MockTestGenerationJob.create({
+    userId: new mongoose.Types.ObjectId(payload.userId),
+    payload,
+    status: "queued",
+    progress: 0,
+    stage: "queued",
+  });
+
+  void runMockTestGenerationJob(job._id.toString());
+
+  return {
+    jobId: job._id,
+    status: job.status as MockTestGenerationJobStatus,
+    progress: job.progress,
+    stage: job.stage,
+  };
+};
+
+export const getMockTestGenerationJob = async (
+  jobId: string,
+  userId: string,
+): Promise<IMockTestGenerationJobResponse> => {
+  const job = await MockTestGenerationJob.findOne({
+    _id: jobId,
+    userId: new mongoose.Types.ObjectId(userId),
+  }).lean();
+
+  if (!job) {
+    throw new ApiError("Mock test generation job not found", 404);
+  }
+
+  return {
+    jobId: job._id,
+    status: job.status as MockTestGenerationJobStatus,
+    progress: job.progress,
+    stage: job.stage,
+    questionIds: job.questionIds,
+    mockTestId: job.mockTestId,
+    attemptId: job.attemptId,
+    error: job.error,
+  };
+};
+
+const runMockTestGenerationJob = async (jobId: string): Promise<void> => {
+  const job = await MockTestGenerationJob.findByIdAndUpdate(
+    jobId,
+    {
+      $set: {
+        status: "running",
+        progress: 1,
+        stage: "starting",
+      },
+    },
+    { new: true },
+  );
+
+  if (!job) {
+    return;
+  }
+
+  try {
+    const result = await generateMockTest(
+      job.payload as IMockTestGenerationJobPayload,
+      async (progress, stage) => {
+        await MockTestGenerationJob.findByIdAndUpdate(jobId, {
+          $set: { progress, stage },
+        });
+      },
+    );
+
+    await MockTestGenerationJob.findByIdAndUpdate(jobId, {
+      $set: {
+        status: "completed",
+        progress: 100,
+        stage: "completed",
+        questionIds: result.data,
+        mockTestId: result.id,
+        attemptId: result.attemptId,
+      },
+    });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Mock test generation failed";
+
+    await MockTestGenerationJob.findByIdAndUpdate(jobId, {
+      $set: {
+        status: "failed",
+        stage: "failed",
+        error: message,
+      },
+    });
+  }
+};
+
+import Subject from "../models/subject.model.js";
+
 export const submitAnswerService = async (
   attemptId: string,
+  userId: string,
   testId: string,
   questionId: string,
-  answer: string,
+  answer: string | number,
   skipped: boolean = false,
 ) => {
   // Fetch the test attempt
@@ -195,14 +304,27 @@ export const submitAnswerService = async (
     throw new ApiError("Test attempt not found", 404);
   }
 
+  if (testAttempt.userId.toString() !== userId.toString()) {
+    throw new ApiError("You are not authorized to update this test attempt", 403);
+  }
+
   // Check is test inprogress
   if (testAttempt.status !== "in-progress") {
     throw new ApiError("Test attempt is not in progress", 400);
   }
 
   // Check if the question is part of the test attempt
-  if (!testAttempt.testId.equals(testId)) {
-    throw new ApiError("Question not part of the test attempt", 400);
+  if (!testId || !testAttempt.testId.equals(testId)) {
+    throw new ApiError("Test ID does not match this attempt", 400);
+  }
+
+  if (
+    !questionId ||
+    !testAttempt.questions.some((attemptQuestionId) =>
+      attemptQuestionId.toString() === questionId.toString(),
+    )
+  ) {
+    throw new ApiError("Question is not part of this test attempt", 400);
   }
 
   // Fetch the question details
@@ -216,13 +338,14 @@ export const submitAnswerService = async (
   let selectedIndex: number | undefined = undefined;
 
   if (!skipped) {
-    const parsedIndex = parseInt(answer, 10);
+    const normalizedAnswer = String(answer ?? "").trim();
+    const parsedIndex = parseInt(normalizedAnswer, 10);
     if (!isNaN(parsedIndex) && question.options[parsedIndex]) {
       selectedIndex = parsedIndex;
       isCorrect = question.options[parsedIndex].isCorrect;
     } else {
       const optIndex = question.options.findIndex(
-        (opt) => opt.label.toUpperCase() === answer.toUpperCase(),
+        (opt) => opt.label.toUpperCase() === normalizedAnswer.toUpperCase(),
       );
       if (optIndex !== -1) {
         selectedIndex = optIndex;
@@ -238,8 +361,16 @@ export const submitAnswerService = async (
     isSkipped: skipped,
   };
 
-  // Update the test attempt with the answer
-  testAttempt.answers.push(answerObject);
+  // Update or insert the answer for this question
+  const existingAnswerIndex = testAttempt.answers.findIndex(
+    (ans) => ans.questionId.toString() === questionId.toString(),
+  );
+
+  if (existingAnswerIndex !== -1) {
+    (testAttempt.answers as any)[existingAnswerIndex] = answerObject;
+  } else {
+    testAttempt.answers.push(answerObject as any);
+  }
 
   await testAttempt.save();
 

@@ -93,16 +93,12 @@ const mockTestSchema = new mongoose.Schema(
   },
 );
 
-mockTestSchema.index({
-  course: 1,
-  isPublic: 1,
-  sourceType: 1,
-  title: "text",
-  "presetMeta.pyqYears": 1,
-  "presetMeta.subjects": 1,
-  "presetMeta.topics": 1,
-  "presetMeta.difficulty": 1,
-});
+mockTestSchema.index({ title: "text" });
+mockTestSchema.index({ course: 1, isPublic: 1, sourceType: 1 });
+mockTestSchema.index({ "presetMeta.pyqYears": 1 });
+mockTestSchema.index({ "presetMeta.subjects": 1 });
+mockTestSchema.index({ "presetMeta.topics": 1 });
+mockTestSchema.index({ "presetMeta.difficulty": 1 });
 
 const mockTestTimerSchema = new mongoose.Schema(
   {
