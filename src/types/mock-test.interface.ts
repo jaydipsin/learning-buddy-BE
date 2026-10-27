@@ -52,3 +52,31 @@ export interface IGenerateMockTestResponse {
   attemptId: Types.ObjectId | null;
   id: Types.ObjectId;
 }
+
+export type MockTestGenerationJobStatus =
+  | "queued"
+  | "running"
+  | "completed"
+  | "failed";
+
+export interface IMockTestGenerationJobPayload {
+  courseId: string;
+  subject?: string | string[];
+  topic?: string;
+  pyqYears?: number[];
+  difficulty?: string;
+  isPublic: boolean;
+  sourceType: TEST_CREATION_SOURCE_TYPE;
+  userId: string;
+}
+
+export interface IMockTestGenerationJobResponse {
+  jobId: Types.ObjectId;
+  status: MockTestGenerationJobStatus;
+  progress: number;
+  stage?: string;
+  questionIds?: Types.ObjectId[];
+  mockTestId?: Types.ObjectId;
+  attemptId?: Types.ObjectId;
+  error?: string;
+}
