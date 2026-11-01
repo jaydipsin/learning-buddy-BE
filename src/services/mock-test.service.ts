@@ -288,7 +288,6 @@ const runMockTestGenerationJob = async (jobId: string): Promise<void> => {
   }
 };
 
-import Subject from "../models/subject.model.js";
 
 export const submitAnswerService = async (
   attemptId: string,

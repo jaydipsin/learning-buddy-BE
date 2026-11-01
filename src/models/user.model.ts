@@ -3,6 +3,7 @@ import mongoose, { Document } from "mongoose";
 export interface IUser extends Document {
   googleId?: string;
   userName: string;
+  avatar?: string;
   email: string;
   password?: string;
   refreshToken?: string;
@@ -46,6 +47,11 @@ const userSchema = new mongoose.Schema(
       unique: true,
       trim: true,
       lowercase: true,
+    },
+    avatar: {
+      type: String,
+      trim: true,
+      maxlength: 2048,
     },
     email: {
       type: String,
