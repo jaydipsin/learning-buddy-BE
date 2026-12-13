@@ -1,6 +1,7 @@
 import express from "express";
 import { asyncHandler } from "../middlewares/async-handler.middleware.js";
 import {
+  getAttemptQuestions,
   startMockTest,
   submitAnswer,
 } from "../controllers/mock-test.controller.js";
@@ -22,6 +23,8 @@ router.get(
   "/mock-test-jobs/:jobId/events",
   asyncHandler(streamMockTestGeneration),
 );
+
+router.get("/attempts/:attemptId/questions", asyncHandler(getAttemptQuestions));
 
 router.patch("/submit-answer/:attemptId", asyncHandler(submitAnswer));
 

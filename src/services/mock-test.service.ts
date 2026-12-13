@@ -12,6 +12,7 @@ import {
 } from "../types/mock-test.interface.js";
 import { MockTest, MockTestTimer } from "../models/mock-test.model.js";
 import MockTestGenerationJob from "../models/mock-test-generation-job.model.js";
+import type { IQuestion } from "../types/questions.interface.js";
 
 export const generateMockTest = async ({
   courseId,
@@ -37,6 +38,7 @@ export const generateMockTest = async ({
     course: new mongoose.Types.ObjectId(courseId),
   };
 
+
   if (subject) {
     if (Array.isArray(subject)) {
       matchQuery.subject = { $in: subject };
@@ -57,6 +59,10 @@ export const generateMockTest = async ({
     matchQuery.pyqYear = {
       $in: pyqYears,
     };
+    console.log("matchQuery: ", matchQuery.pyqYear);
+    console.log("matchQuery: ", matchQuery.pyqYear = {
+      $in: pyqYears,
+    });
   }
 
   // Start the test attempt session for the specific user
@@ -288,6 +294,75 @@ const runMockTestGenerationJob = async (jobId: string): Promise<void> => {
   }
 };
 
+
+type AttemptQuestion = Pick<
+  IQuestion,
+  "subject" | "text" | "passageText" | "diagramRef" | "diagramDescription"
+> & {
+  _id: mongoose.Types.ObjectId;
+  options: Pick<IQuestion["options"][number], "label" | "text">[];
+  diagrams?: { ref: string; description?: string; page?: number }[];
+};
+
+export const getAttemptQuestionsService = async (attemptId: string, userId: string) => {
+  if (!mongoose.isObjectIdOrHexString(attemptId)) {
+    throw new ApiError("Invalid test attempt ID", 400);
+  }
+
+  const attempt = await TestAttempt.findOne({ _id: attemptId, userId }).lean();
+  if (!attempt) {
+    throw new ApiError("Test attempt not found", 404);
+  }
+
+  const [test, questionRecords] = await Promise.all([
+    MockTest.findById(attempt.testId).select("title duration").lean(),
+    questionsModel.find({ _id: { $in: attempt.questions } })
+      .select("subject text passageText diagramRef diagramDescription diagrams options.label options.text")
+      .lean<AttemptQuestion[]>(),
+  ]);
+  if (!test) {
+    throw new ApiError("Mock test for this attempt was not found", 404);
+  }
+
+  const questionsById = new Map(questionRecords.map((question) => [question._id.toString(), question]));
+  const questions = attempt.questions.map((questionId) => {
+    const id = questionId.toString();
+    const question = questionsById.get(id);
+    if (!question) {
+      throw new ApiError("A question saved for this attempt is no longer available", 409);
+    }
+
+    return {
+      id,
+      subject: question.subject,
+      prompt: question.text,
+      passageText: question.passageText,
+      diagramRef: question.diagramRef,
+      diagramDescription: question.diagramDescription,
+      diagrams: question.diagrams?.map(({ ref, description, page }) => ({ ref, description, page })),
+      options: question.options.map(({ label, text }) => ({ label, text })),
+    };
+  });
+
+  const deadline = (attempt.startedAt ?? attempt.createdAt).getTime() + test.duration * 1000;
+  const remainingSeconds = attempt.status === "in-progress"
+    ? Math.max(0, Math.ceil((deadline - Date.now()) / 1000))
+    : 0;
+
+  return {
+    attemptId: attempt._id.toString(),
+    testId: test._id.toString(),
+    title: test.title,
+    status: attempt.status === "in-progress" && remainingSeconds === 0 ? "expired" : attempt.status,
+    remainingSeconds,
+    questions,
+    answers: attempt.answers?.map(({ questionId, selectedOptionIndex, isSkipped }) => ({
+      questionId: questionId.toString(),
+      selectedOptionIndex,
+      isSkipped,
+    })) ?? [],
+  };
+};
 
 export const submitAnswerService = async (
   attemptId: string,

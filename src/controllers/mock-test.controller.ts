@@ -1,6 +1,7 @@
 import { Request, Response } from "express";
 import {
   createMockTestGenerationJob,
+  getAttemptQuestionsService,
   submitAnswerService,
 } from "../services/mock-test.service.js";
 import { TEST_CREATION_SOURCE_TYPE } from "../types/global.enums.js";
@@ -44,6 +45,15 @@ export const submitAnswer = async (req: Request, res: Response) => {
     success: true,
     data: submittedAnswer,
   });
+};
+
+export const getAttemptQuestions = async (req: Request, res: Response) => {
+  const data = await getAttemptQuestionsService(
+    String(req.params.attemptId),
+    String(req.user._id),
+  );
+
+  return res.status(200).json({ success: true, data });
 };
 
 // export const submitTest = async (req: Request, res: Response) => {

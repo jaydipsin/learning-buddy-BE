@@ -2,17 +2,17 @@ import express, { Request, Response, NextFunction } from "express";
 import cors from "cors";
 import dotenv from "dotenv";
 import cookieParser from "cookie-parser";
-import passport from "./src/config/passport.js";
-import { limiter } from "./src/middlewares/limiter.js";
+import passport from "./config/passport.js";
+import { limiter } from "./middlewares/limiter.js";
 
 // Note: If your tsconfig uses "moduleResolution": "nodenext",
 // keeping the .js extension here is actually correct and required by Node!
-import { mongoConnect } from "./src/utils/db.js";
-import indexRoute from "./src/routes/index.routes.js";
-import authRoute from "./src/routes/auth.route.js";
-import { globalErrorHandler } from "./src/middlewares/error-handler.middleware.js";
-import { authMiddleware } from "./src/middlewares/auth.middleware.js";
-import courseRoute from "./src/routes/course.route.js";
+import { mongoConnect } from "./utils/db.js";
+import indexRoute from "./routes/index.routes.js";
+import authRoute from "./routes/auth.route.js";
+import { globalErrorHandler } from "./middlewares/error-handler.middleware.js";
+import { authMiddleware } from "./middlewares/auth.middleware.js";
+import courseRoute from "./routes/course.route.js";
 
 // Load environment variables
 dotenv.config();
