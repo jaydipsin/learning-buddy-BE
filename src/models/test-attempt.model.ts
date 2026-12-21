@@ -47,9 +47,13 @@ const testAttemptSchema = new mongoose.Schema(
     ],
 
     score: Number,
+    result: mongoose.Schema.Types.Mixed,
+    review: { type: mongoose.Schema.Types.Mixed, select: false },
+    coachStatus: { type: String, enum: ["pending", "claimed", "ready", "fallback"] },
+    coachNote: String,
     status: {
       type: String,
-      enum: ["in-progress", "completed", "abandoned"],
+      enum: ["in-progress", "completed", "expired", "abandoned"],
       default: "in-progress",
     },
 
@@ -61,6 +65,8 @@ const testAttemptSchema = new mongoose.Schema(
 );
 
 
+testAttemptSchema.index({ userId: 1, submittedAt: -1 });
+testAttemptSchema.index({ coachStatus: 1, submittedAt: 1 }, { sparse: true });
 testAttemptSchema.index({
   userId: 1,
   testId: 1,

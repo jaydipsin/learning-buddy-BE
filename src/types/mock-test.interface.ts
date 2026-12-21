@@ -34,6 +34,7 @@ export interface IMockTest extends Document {
 
 export interface IGenerateMockTestPayload {
   courseId: string;
+  benchmarkPaper?: "neet-2020-e1";
   subject?: string | string[];
   topic?: string;
   pyqYears?: number[];
@@ -61,6 +62,7 @@ export type MockTestGenerationJobStatus =
 
 export interface IMockTestGenerationJobPayload {
   courseId: string;
+  benchmarkPaper?: "neet-2020-e1";
   subject?: string | string[];
   topic?: string;
   pyqYears?: number[];

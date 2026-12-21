@@ -1,6 +1,5 @@
 import dotenv from "dotenv";
 import mongoose from "mongoose";
-import { initMockTestTimerWorker } from "../workers/timer.worker.js";
 import User from "../models/user.model.js";
 import { MockTest } from "../models/mock-test.model.js";
 
@@ -14,7 +13,6 @@ const mongoConnect = (cb: () => void) => {
         console.error("Error syncing user indexes:", err),
       );
       cb();
-      initMockTestTimerWorker();
       console.log("Connected to MongoDB via Mongoose");
       console.log(await MockTest.collection.indexes());
       await MockTest.syncIndexes();

@@ -3,6 +3,7 @@ import questionsModel from "../models/questions.model.js";
 import { ApiError } from "../utils/ApiError.js";
 import Course from "../models/course.model.js";
 import TestAttempt from "../models/test-attempt.model.js";
+import User from "../models/user.model.js";
 import {
   IGenerateMockTestPayload,
   IGenerateMockTestResponse,
@@ -10,12 +11,123 @@ import {
   IMockTestGenerationJobResponse,
   MockTestGenerationJobStatus,
 } from "../types/mock-test.interface.js";
-import { MockTest, MockTestTimer } from "../models/mock-test.model.js";
+import { MockTest } from "../models/mock-test.model.js";
 import MockTestGenerationJob from "../models/mock-test-generation-job.model.js";
 import type { IQuestion } from "../types/questions.interface.js";
 
+import { e1PaperHash, matchesE1 } from "./historical-rank.js";
+import { ensureResult } from "./attempt-result.service.js";
+
+function getAttemptDeadline(attempt: { startedAt?: Date; createdAt: Date }, duration: number) {
+  return (attempt.startedAt ?? attempt.createdAt).getTime() + duration * 1000;
+}
+
+async function closeAttempt(
+  attempt: { _id: mongoose.Types.ObjectId; startedAt?: Date; createdAt: Date },
+  userId: string,
+  deadline: number,
+  session: mongoose.ClientSession | null = null,
+) {
+  const now = Date.now();
+  const submittedAt = Math.min(now, deadline);
+  const startedAt = (attempt.startedAt ?? attempt.createdAt).getTime();
+
+  // A conditional update closes the attempt once, even if two tabs submit together.
+  const closed = await TestAttempt.findOneAndUpdate(
+    { _id: attempt._id, userId, status: "in-progress" },
+    {
+      $set: {
+        coachStatus: "pending",
+        status: now >= deadline ? "expired" : "completed",
+        submittedAt: new Date(submittedAt),
+        timeTaken: Math.max(0, Math.floor((submittedAt - startedAt) / 1000)),
+      },
+    },
+    { returnDocument: "after", session },
+  ).select("status submittedAt").lean();
+  await ensureResult(String(attempt._id), userId, session, true);
+  return closed;
+}
+
+export const getActiveAttemptService = async (
+  userId: string,
+  session: mongoose.ClientSession | null = null,
+) => {
+  const attempts = await TestAttempt.find({ userId, status: "in-progress" })
+    .select("testId startedAt createdAt questions answers")
+    .sort({ createdAt: -1 })
+    .session(session)
+    .lean();
+  if (!attempts.length) return null;
+
+  const tests = await MockTest.find({ _id: { $in: attempts.map((attempt) => attempt.testId) } })
+    .select("title duration")
+    .session(session)
+    .lean();
+  const testsById = new Map(tests.map((test) => [test._id.toString(), test]));
+
+  for (const attempt of attempts) {
+    const test = testsById.get(attempt.testId?.toString());
+    if (!test) continue;
+    const expiresAt = getAttemptDeadline(attempt, test.duration);
+    const serverTime = Date.now();
+
+    // Use the same server deadline for resuming, generating and saving answers.
+    // The first request after expiry can close an attempt even while the app was closed.
+    if (expiresAt <= serverTime) {
+      await closeAttempt(attempt, userId, expiresAt, session);
+      continue;
+    }
+
+    return {
+      attemptId: attempt._id.toString(),
+      title: test.title,
+      expiresAt,
+      serverTime,
+      questionCount: attempt.questions.length,
+      answeredCount: attempt.answers?.filter((answer) =>
+        !answer.isSkipped && Number.isInteger(answer.selectedOptionIndex),
+      ).length ?? 0,
+    };
+  }
+
+  return null;
+};
+
+async function requireNoActiveAttempt(userId: string, session?: mongoose.ClientSession) {
+  if (await getActiveAttemptService(userId, session)) {
+    throw new ApiError("You have an ongoing test. Resume or finish it before generating another.", 409);
+  }
+}
+
+export const completeAttemptService = async (attemptId: string, userId: string) => {
+  if (!mongoose.isObjectIdOrHexString(attemptId)) {
+    throw new ApiError("Invalid test attempt ID", 400);
+  }
+
+  const ownedAttempt = { _id: attemptId, userId };
+  const attempt = await TestAttempt.findOne(ownedAttempt).lean();
+  if (!attempt) throw new ApiError("Test attempt not found", 404);
+
+  if (attempt.status !== "in-progress") {
+    await ensureResult(attemptId, userId);
+    return { attemptId, status: attempt.status, submittedAt: attempt.submittedAt };
+  }
+
+  const test = await MockTest.findById(attempt.testId).select("duration").lean();
+  if (!test) throw new ApiError("Mock test for this attempt was not found", 404);
+
+  const deadline = getAttemptDeadline(attempt, test.duration);
+  // A concurrent request that missed the update reads the original submission time.
+  const result = await closeAttempt(attempt, userId, deadline)
+    ?? await TestAttempt.findOne(ownedAttempt).select("status submittedAt").lean();
+  if (!result) throw new ApiError("Test attempt not found", 404);
+  return { attemptId, status: result.status, submittedAt: result.submittedAt };
+};
+
 export const generateMockTest = async ({
   courseId,
+  benchmarkPaper,
   subject,
   topic,
   pyqYears,
@@ -32,7 +144,13 @@ export const generateMockTest = async ({
   }
 
   // Determine the number of questions based on difficulty
-  let questionCount = course.questionCount; // Default for 'full' test
+  const questionCount = benchmarkPaper ? 180 : course.questionCount;
+  const duration = benchmarkPaper ? 10800 : course.testDuration;
+  if (!Number.isInteger(questionCount) || questionCount < 1
+    || !Number.isFinite(duration) || duration <= 0) {
+    throw new ApiError("This course has an invalid test duration or question count", 422);
+  }
+  const years = benchmarkPaper ? [2020] : [...new Set(pyqYears ?? [])];
 
   const matchQuery: Record<string, any> = {
     course: new mongoose.Types.ObjectId(courseId),
@@ -55,85 +173,33 @@ export const generateMockTest = async ({
     matchQuery.difficulty = difficulty;
   }
 
-  if (pyqYears?.length) {
-    matchQuery.pyqYear = {
-      $in: pyqYears,
-    };
-    console.log("matchQuery: ", matchQuery.pyqYear);
-    console.log("matchQuery: ", matchQuery.pyqYear = {
-      $in: pyqYears,
-    });
-  }
-
-  // Start the test attempt session for the specific user
-  const isInProgressTest = await TestAttempt.aggregate([
-    {
-      $match: {
-        status: "in-progress",
-        userId: new mongoose.Types.ObjectId(userId),
-      },
-    },
-  ]);
-
-  if (isInProgressTest.length) {
-    throw new ApiError(
-      "You have an ongoing test attempt. Please complete or cancel it before starting a new one.",
-      400,
-    );
-  }
+  await requireNoActiveAttempt(userId);
 
   await onProgress?.(25, "selecting-questions");
 
-  // Fetch random questions based on the filters For Now
-  // FUTURE: Need to extract question based on student performance
-  const perYear = Math.floor(questionCount / (pyqYears?.length || 1));
-  const remainder = questionCount % (pyqYears?.length || 1);
-  let selectedQuestionIds = [];
-
-  let promises: Promise<any[]>[] = [];
-  if (pyqYears?.length) {
-    promises = pyqYears.map(async (year, index) => {
-      const size = perYear + (index < remainder ? 1 : 0);
-      const questions = await questionsModel.aggregate([
-        {
-          $match: {
-            ...matchQuery,
-            pyqYear: year,
-            _id: { $nin: selectedQuestionIds },
-          },
-        },
-        {
-          $sample: {
-            size,
-          },
-        },
-      ]);
-
-      const newId = questions.map((q) => q._id);
-      selectedQuestionIds = [...selectedQuestionIds, ...newId];
-      
-      return questions;
-    });
+  const sample = (size: number, year?: number) =>
+    questionsModel.aggregate<{ _id: mongoose.Types.ObjectId }>([
+      { $match: year === undefined ? matchQuery : { ...matchQuery, pyqYear: year } },
+      { $sample: { size } },
+      { $project: { _id: 1 } },
+    ]);
+  const perYear = Math.floor(questionCount / (years.length || 1));
+  const remainder = questionCount % (years.length || 1);
+  // A question has one paper year. Deduplicating years keeps the sample pools disjoint.
+  let questions: mongoose.Types.ObjectId[];
+  if (benchmarkPaper) {
+    const paper = await questionsModel.find({ course: course._id, isVerified: true, sourceType: "PYQ",
+      pyqYear: 2020, "normalization.paperHash": e1PaperHash, "normalization.bookletCode": "E1" })
+      .select("importId normalization.contentHash sourceQuestionNumber isVerified pyqYear options.isCorrect")
+      .lean<(Parameters<typeof matchesE1>[0][number] & { _id: mongoose.Types.ObjectId })[]>();
+    if (!matchesE1(paper)) throw new ApiError("The verified 2020 E1 full paper is unavailable. Choose a practice set.", 422);
+    questions = paper.sort((a, b) => Number(a.sourceQuestionNumber) - Number(b.sourceQuestionNumber)).map(q => q._id);
   } else {
-    const fetchQuestions = async () => {
-      const questions = await questionsModel.aggregate([
-        {
-          $match: matchQuery,
-        },
-        {
-          $sample: {
-            size: questionCount,
-          },
-        },
-      ]);
-      return questions;
-    };
-    promises.push(fetchQuestions());
+    const results = years.length
+      ? await Promise.all(years.slice(0, questionCount).map((year, index) => sample(perYear + Number(index < remainder), year)))
+      : [await sample(questionCount)];
+    questions = results.flat().map(q => q._id);
   }
-
-  const results = await Promise.all(promises);
-
-  const questions = results.flat().map((q) => q._id);
 
   if (!questions.length) {
     throw new ApiError("No questions found for the selected filters", 404);
@@ -141,60 +207,58 @@ export const generateMockTest = async ({
 
   await onProgress?.(75, "saving-mock-test");
 
-  // create the mock test
-  const mockTest = new MockTest({
-    isPublic: isPublic,
-    course: new mongoose.Types.ObjectId(courseId),
-    totalMarks: course.totalMarks,
-    questions: questions.map((qId) => ({
-      questionId: qId,
-      marks: 4,
-      negativeMarks: 1,
-    })),
-    sourceType,
-    createdBy: new mongoose.Types.ObjectId(userId),
-    presetMeta: {
-      pyqYears,
-      subjects: subject ? (Array.isArray(subject) ? subject : [subject]) : [],
-      topics: topic ? [topic] : [],
-      difficulty,
-      questionCount: questions.length,
-    },
-    description: `Mock test for course ${course.name} with ${questions.length} questions.`,
-    title: `Mock Test - ${course.name} - ${new Date().toLocaleDateString()}`,
-    duration: course.testDuration,
-    specialInstructions: `This is a mock test for the course ${course.name}. Please attempt all questions to the best of your ability. Good luck!`,
-  });
-
-  await mockTest.save();
-
-  const testAttempt = new TestAttempt({
-    userId: new mongoose.Types.ObjectId(userId),
-    course: new mongoose.Types.ObjectId(courseId),
-    testId: mockTest._id,
-    questions: questions,
-    startedAt: new Date(),
-    status: "in-progress",
-  });
-
-  await testAttempt.save();
-
-  const expirationDate = new Date(Date.now() + mockTest.duration * 1000);
-
-  // Save it to the TTL collection
-  const mockTestTimer = await MockTestTimer.create({
-    attemptId: testAttempt._id,
-    expiresAt: expirationDate,
-  });
-
+  const questionSlots = questions.map((questionId) => ({ questionId, marks: 4, negativeMarks: 1 }));
   await onProgress?.(95, "creating-test-attempt");
+
+  // Both requests write the same user row. MongoDB retries the losing transaction,
+  // which then sees the committed attempt. The paper and attempt commit together.
+  const { mockTestId, attemptId } = await mongoose.connection.transaction(async (session) => {
+    const userUpdate = await User.updateOne(
+      { _id: userId },
+      { $inc: { mockTestGenerationVersion: 1 } },
+      { session, timestamps: false },
+    );
+    if (!userUpdate.matchedCount) throw new ApiError("User not found", 404);
+    await requireNoActiveAttempt(userId, session);
+
+    const mockTest = new MockTest({
+      isPublic,
+      course: course._id,
+      totalMarks: questionSlots.reduce((total, question) => total + question.marks, 0),
+      questions: questionSlots,
+      sourceType,
+      createdBy: userId,
+      presetMeta: {
+        pyqYears: years,
+        subjects: subject ? (Array.isArray(subject) ? subject : [subject]) : [],
+        topics: topic ? [topic] : [],
+        difficulty,
+        questionCount: questions.length,
+      },
+      description: `Mock test for course ${course.name} with ${questions.length} questions.`,
+      title: benchmarkPaper ? "NEET 2020 · E1 full paper" : `Mock Test - ${course.name} - ${new Date().toLocaleDateString()}`,
+      duration,
+      specialInstructions: `This is a mock test for the course ${course.name}. Please attempt all questions to the best of your ability. Good luck!`,
+    });
+    await mockTest.save({ session });
+
+    const testAttempt = new TestAttempt({
+      userId,
+      testId: mockTest._id,
+      questions,
+      startedAt: new Date(),
+      status: "in-progress",
+    });
+    await testAttempt.save({ session });
+    return { mockTestId: mockTest._id, attemptId: testAttempt._id };
+  });
 
   return {
     success: true,
     data: questions,
     count: questions.length,
-    attemptId: testAttempt._id as mongoose.Types.ObjectId,
-    id: mockTest._id as mongoose.Types.ObjectId,
+    attemptId,
+    id: mockTestId,
   };
 };
 
@@ -209,7 +273,9 @@ export const createMockTestGenerationJob = async (
     stage: "queued",
   });
 
-  void runMockTestGenerationJob(job._id.toString());
+  void runMockTestGenerationJob(job._id.toString()).catch((error) => {
+    console.error("Unable to update mock test generation job", job._id, error);
+  });
 
   return {
     jobId: job._id,
@@ -223,6 +289,7 @@ export const getMockTestGenerationJob = async (
   jobId: string,
   userId: string,
 ): Promise<IMockTestGenerationJobResponse> => {
+  if (!mongoose.isObjectIdOrHexString(jobId)) throw new ApiError("Invalid generation job ID", 400);
   const job = await MockTestGenerationJob.findOne({
     _id: jobId,
     userId: new mongoose.Types.ObjectId(userId),
@@ -245,8 +312,8 @@ export const getMockTestGenerationJob = async (
 };
 
 const runMockTestGenerationJob = async (jobId: string): Promise<void> => {
-  const job = await MockTestGenerationJob.findByIdAndUpdate(
-    jobId,
+  const job = await MockTestGenerationJob.findOneAndUpdate(
+    { _id: jobId, status: "queued" },
     {
       $set: {
         status: "running",
@@ -254,7 +321,7 @@ const runMockTestGenerationJob = async (jobId: string): Promise<void> => {
         stage: "starting",
       },
     },
-    { new: true },
+    { returnDocument: "after" },
   );
 
   if (!job) {
@@ -344,17 +411,24 @@ export const getAttemptQuestionsService = async (attemptId: string, userId: stri
     };
   });
 
-  const deadline = (attempt.startedAt ?? attempt.createdAt).getTime() + test.duration * 1000;
-  const remainingSeconds = attempt.status === "in-progress"
-    ? Math.max(0, Math.ceil((deadline - Date.now()) / 1000))
+  const deadline = getAttemptDeadline(attempt, test.duration);
+  const serverTime = Date.now();
+  const currentStatus = attempt.status === "in-progress" && deadline <= serverTime
+    ? (await closeAttempt(attempt, userId, deadline)
+      ?? await TestAttempt.findOne({ _id: attemptId, userId }).select("status").lean())?.status ?? "expired"
+    : attempt.status;
+  const remainingSeconds = currentStatus === "in-progress"
+    ? Math.max(0, Math.ceil((deadline - serverTime) / 1000))
     : 0;
 
   return {
     attemptId: attempt._id.toString(),
     testId: test._id.toString(),
     title: test.title,
-    status: attempt.status === "in-progress" && remainingSeconds === 0 ? "expired" : attempt.status,
+    status: currentStatus,
     remainingSeconds,
+    expiresAt: deadline,
+    serverTime,
     questions,
     answers: attempt.answers?.map(({ questionId, selectedOptionIndex, isSkipped }) => ({
       questionId: questionId.toString(),
@@ -372,7 +446,9 @@ export const submitAnswerService = async (
   answer: string | number,
   skipped: boolean = false,
 ) => {
-  // Fetch the test attempt
+  if (!mongoose.isObjectIdOrHexString(attemptId)) {
+    throw new ApiError("Invalid test attempt ID", 400);
+  }
   const testAttempt = await TestAttempt.findById(attemptId);
   if (!testAttempt) {
     throw new ApiError("Test attempt not found", 404);
@@ -384,13 +460,17 @@ export const submitAnswerService = async (
 
   // Check is test inprogress
   if (testAttempt.status !== "in-progress") {
-    throw new ApiError("Test attempt is not in progress", 400);
+    throw new ApiError("This attempt has ended", 409);
   }
 
   // Check if the question is part of the test attempt
   if (!testId || !testAttempt.testId.equals(testId)) {
     throw new ApiError("Test ID does not match this attempt", 400);
   }
+
+  const test = await MockTest.findById(testAttempt.testId).select("duration").lean();
+  if (!test) throw new ApiError("Mock test for this attempt was not found", 404);
+  const deadline = getAttemptDeadline(testAttempt, test.duration);
 
   if (
     !questionId ||
@@ -413,19 +493,12 @@ export const submitAnswerService = async (
 
   if (!skipped) {
     const normalizedAnswer = String(answer ?? "").trim();
-    const parsedIndex = parseInt(normalizedAnswer, 10);
-    if (!isNaN(parsedIndex) && question.options[parsedIndex]) {
-      selectedIndex = parsedIndex;
-      isCorrect = question.options[parsedIndex].isCorrect;
-    } else {
-      const optIndex = question.options.findIndex(
-        (opt) => opt.label.toUpperCase() === normalizedAnswer.toUpperCase(),
-      );
-      if (optIndex !== -1) {
-        selectedIndex = optIndex;
-        isCorrect = question.options[optIndex].isCorrect;
-      }
-    }
+    selectedIndex = /^\d+$/.test(normalizedAnswer)
+      ? Number(normalizedAnswer)
+      : question.options.findIndex((option) => option.label.toUpperCase() === normalizedAnswer.toUpperCase());
+    const chosenOption = question.options[selectedIndex];
+    if (!chosenOption) throw new ApiError("Select a valid answer option", 400);
+    isCorrect = chosenOption.isCorrect;
   }
 
   const answerObject = {
@@ -435,18 +508,33 @@ export const submitAnswerService = async (
     isSkipped: skipped,
   };
 
-  // Update or insert the answer for this question
-  const existingAnswerIndex = testAttempt.answers.findIndex(
-    (ans) => ans.questionId.toString() === questionId.toString(),
+  // Check status and deadline in the same write so a late answer cannot reopen a finished test.
+  const update = await TestAttempt.updateOne(
+    {
+      _id: testAttempt._id,
+      userId,
+      status: "in-progress",
+      $expr: { $lt: ["$$NOW", new Date(deadline)] },
+    },
+    [{
+      $set: {
+        answers: {
+          $concatArrays: [
+            {
+              $filter: {
+                input: { $ifNull: ["$answers", []] },
+                cond: { $ne: ["$$this.questionId", answerObject.questionId] },
+              },
+            },
+            [{ $literal: { ...answerObject, _id: new mongoose.Types.ObjectId() } }],
+          ],
+        },
+      },
+    }],
+    { updatePipeline: true },
   );
+  if (!update.matchedCount) throw new ApiError("This attempt has ended", 409);
 
-  if (existingAnswerIndex !== -1) {
-    (testAttempt.answers as any)[existingAnswerIndex] = answerObject;
-  } else {
-    testAttempt.answers.push(answerObject as any);
-  }
-
-  await testAttempt.save();
-
-  return answerObject;
+  // Keep scoring evidence in MongoDB. The in-progress client only needs a save receipt.
+  return { questionId: answerObject.questionId, selectedOptionIndex: selectedIndex, isSkipped: skipped };
 };
