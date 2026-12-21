@@ -13,8 +13,9 @@ const OtpSchema = new mongoose.Schema(
     },
     expiresAt: {
       type: Date,
-      default: Date.now() + 5 * 60 * 1000,
+      default: () => new Date(Date.now() + 5 * 60 * 1000),
     },
+    attempts: { type: Number, default: 0 },
   },
   { timestamps: true },
 );

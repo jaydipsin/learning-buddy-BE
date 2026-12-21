@@ -7,6 +7,7 @@ export interface IUser extends Document {
   email: string;
   password?: string;
   refreshToken?: string;
+  authSessionId?: string;
   resetToken?: string;
   resetTokenExpires?: Date;
   streak?: number;
@@ -77,6 +78,7 @@ const userSchema = new mongoose.Schema(
       type: String,
       select: false,
     },
+    authSessionId: { type: String, select: false },
     resetToken: {
       type: String,
       select: false,
@@ -143,7 +145,9 @@ const userSchema = new mongoose.Schema(
     toJSON: {
       transform: (doc, ret) => {
         delete ret.password;
+        delete ret.googleId;
         delete ret.refreshToken;
+        delete ret.authSessionId;
         delete ret.resetToken;
         delete ret.resetTokenExpires;
         delete ret.__v;
@@ -156,6 +160,7 @@ const userSchema = new mongoose.Schema(
         delete ret.password;
         delete ret.googleId;
         delete ret.refreshToken;
+        delete ret.authSessionId;
         delete ret.resetToken;
         delete ret.resetTokenExpires;
         delete ret.__v;

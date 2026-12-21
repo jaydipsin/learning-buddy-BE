@@ -1,14 +1,11 @@
-import { z } from 'zod'
-
-const ALLOWED_ROLES = ["ADMIN", "STUDENT", "admin", "student", "Admin", "Student"] as const;
+import { z } from "zod";
+import { courseId, studentRole } from "./auth.validator.js";
 
 export const completeProfileValidator = z.object({
-    id: z.string().min(1, 'User id is required'),
-    role: z.enum(ALLOWED_ROLES, {
-        message: "Invalid role",
-    }).transform((val) => val.toLowerCase() as "admin" | "student"),
-    userName: z.string().min(1, 'User name is required'),
-    avatar: z.string().optional(),
-    course: z.array(z.string()).optional(),
-})
-export type ICompleteProfileRequest = z.infer<typeof completeProfileValidator>
+  id: z.string().optional(),
+  role: studentRole.optional(),
+  userName: z.string().trim().min(1, "User name is required").max(50),
+  avatar: z.string().trim().max(2048).optional(),
+  course: z.array(courseId).min(1, "Select at least one course"),
+});
+export type ICompleteProfileRequest = z.infer<typeof completeProfileValidator>;

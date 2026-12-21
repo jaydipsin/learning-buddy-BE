@@ -15,17 +15,25 @@ import { globalErrorHandler } from "./middlewares/error-handler.middleware.js";
 import { authMiddleware } from "./middlewares/auth.middleware.js";
 import courseRoute from "./routes/course.route.js";
 import pyqMediaRoute from "./routes/pyq-media.route.js";
+import { allowedOrigins } from "./helper/cookie-config.js";
+import { ensureSecrets } from "./utils/generate-token.js";
 
 // Load environment variables
 dotenv.config();
+ensureSecrets();
 
 const app = express();
 const PORT = process.env.PORT || 5000;
+if (process.env.TRUST_PROXY_HOPS) {
+  const hops = Number(process.env.TRUST_PROXY_HOPS);
+  if (!Number.isInteger(hops) || hops < 0) throw new Error("TRUST_PROXY_HOPS must be a non-negative integer");
+  app.set("trust proxy", hops);
+}
 
 // --- Global Middlewares ---
 app.use(
   cors({
-    origin: ["http://localhost:8100", "http://localhost:8101"],
+    origin: (origin, callback) => callback(null, !origin || allowedOrigins.has(origin)),
     credentials: true,
   }),
 );

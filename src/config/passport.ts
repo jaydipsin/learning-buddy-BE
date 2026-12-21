@@ -1,60 +1,43 @@
 import passport, { Profile } from "passport";
 import { Strategy as GoogleStrategy } from "passport-google-oauth20";
-import dotenv from 'dotenv';
+import dotenv from "dotenv";
+import crypto from "crypto";
 import User from "../models/user.model.js";
 dotenv.config();
 
-const client_id = process.env.GOOGLE_CLIENT_ID;
-const client_secret = process.env.GOOGLE_CLIENT_SECRET;
-const callback_url = process.env.GOOGLE_CALLBACK_URL;
+export const googleEnabled = Boolean(process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET && process.env.GOOGLE_CALLBACK_URL);
 
-console.log(client_id, client_secret, callback_url)
+export const findGoogleUser = async (profile: Profile) => {
+  const email = profile.emails?.find(entry => (entry as { verified?: boolean }).verified === true)?.value?.trim().toLowerCase();
+  if (!profile.id || !email) return null;
+  const existing = await User.findOne({ googleId: profile.id });
+  if (existing) return existing.isUserVerified ? existing : null;
+  // Email similarity alone must never link a Google identity to an existing account.
+  if (await User.exists({ email })) return null;
+  const base = (profile.displayName || "user").toLowerCase().replace(/[^a-z0-9_]+/g, "_").slice(0, 36) || "user";
+  try {
+    return await User.create({
+      googleId: profile.id, email, userName: `${base}_${crypto.randomBytes(5).toString("hex")}`,
+      isUserVerified: true, role: "student", course: [], activeCourse: null,
+    });
+  } catch (error) {
+    if (error?.code === 11000) return User.findOne({ googleId: profile.id, isUserVerified: true });
+    throw error;
+  }
+};
 
-passport.serializeUser((user: any, done) => {
-    done(null, user.id)
-})
-
-passport.deserializeUser(async (id: string, done) => {
+if (googleEnabled) {
+  passport.use(new GoogleStrategy({
+    clientID: process.env.GOOGLE_CLIENT_ID,
+    clientSecret: process.env.GOOGLE_CLIENT_SECRET,
+    callbackURL: process.env.GOOGLE_CALLBACK_URL,
+  }, async (_accessToken, _refreshToken, profile, done) => {
     try {
-        const user = await User.findById(id);
-        done(null, user)
+      done(null, await findGoogleUser(profile) || false);
     } catch (error) {
-        done(error, null)
+      done(error, false);
     }
-})
-
-passport.use(new GoogleStrategy({
-    clientID: client_id,
-    clientSecret: client_secret,
-    callbackURL: callback_url
-},
-    async (accessToken: string, refreshToken: string, proile: Profile, done: any) => {
-        try {
-            const googleId = proile.id;
-            let user = await User.findOne({ googleId });
-            if (!user) {
-                const email = proile.emails?.[0].value;
-                const displayName = proile.displayName || 'User';
-                if (!email) {
-                    throw new Error('No email provided by Google');
-                }
-                user = await User.create({
-                    googleId,
-                    email,
-                    userName: displayName.toLowerCase().replace(/\s+/g, '_'),
-                    isUserVerified: true,
-                    role: "student",
-                    password: "[PASSWORD]",
-                    course: [],
-                    activeCourse: null
-                })
-            }
-            done(null, user);
-        } catch (error) {
-            done(error, false)
-        }
-    }
-))
-
+  }));
+}
 
 export default passport;
