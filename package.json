@@ -10,7 +10,8 @@
     "test": "tsx --test tests/*.test.ts",
     "start": "node dist/app.js",
     "start:dev": "tsx watch src/app.ts",
-    "seed:dashboard": "tsx src/scripts/seed-dashboard-mock-data.ts"
+    "seed:dashboard": "tsx src/scripts/seed-dashboard-mock-data.ts",
+    "inventory:rebuild": "tsx src/scripts/rebuild-question-inventory.ts"
   },
   "author": "Jaydip",
   "license": "ISC",

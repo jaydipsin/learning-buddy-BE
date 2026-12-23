@@ -9,17 +9,49 @@ export const e1ContentHash = "a7713ff6faa6cf26fe81e32e72c53c4a3d6a92bd823be612db
 export const e1FinalKey = "411213132244433232311441342331443431111232133332321241122421331211422442233112331244232122114134142331213142434431114213344134432123331423232224132333212324413342343341321121424321";
 
 export const e1PaperHash = "31ff7e7d0fd12436768420b056ce3f1ddc2c3866723334a4445a9b8a2d0cf6ed";
+const e1DiagramHash = "c6f0e918bd91f27364f533598d3ddfeb332b2d606550e2968725769e8814dadd";
 interface BenchmarkItem {
   importId?: string; normalization?: { contentHash?: string }; sourceQuestionNumber?: string;
-  isVerified?: boolean; pyqYear?: number; options: { isCorrect: boolean }[];
+  isVerified?: boolean; pyqYear?: number; text?: string; passageText?: string; matchLists?: unknown;
+  options: { label: string; text: string; isCorrect: boolean }[];
+  diagramRef?: string; diagrams?: { ref: string }[];
 }
+
+// scraper.py digest uses Python json.dumps(sort_keys=True, ensure_ascii=False),
+// including spaces after separators. E1 fields contain strings, lists and objects.
+function normalizationJson(value: unknown): string {
+  if (Array.isArray(value)) return `[${value.map(normalizationJson).join(", ")}]`;
+  if (value !== null && typeof value === "object") {
+    return `{${Object.keys(value).sort().map(key => `${JSON.stringify(key)}: ${normalizationJson(value[key])}`).join(", ")}}`;
+  }
+  return JSON.stringify(value);
+}
+
+function normalizationDigest(value: unknown) {
+  return createHash("sha256").update(normalizationJson(value)).digest("hex");
+}
+
 export function matchesE1(items: BenchmarkItem[]) {
   if (items.length !== 180 || new Set(items.map(q => Number(q.sourceQuestionNumber))).size !== 180) return false;
   return items.every(q => {
-    const index = Number(e1FinalKey[Number(q.sourceQuestionNumber) - 1]) - 1;
-    return q.isVerified && q.pyqYear === 2020 && q.options.filter(o => o.isCorrect).length === 1 &&
-      q.options[index]?.isCorrect;
-  }) && fingerprint(items.map(q => q.importId + ":" + q.normalization?.contentHash)) === e1ContentHash;
+    const number = Number(q.sourceQuestionNumber);
+    const index = Number(e1FinalKey[number - 1]) - 1;
+    if (q.isVerified !== true || q.pyqYear !== 2020 || typeof q.text !== "string" || q.passageText
+      || !Array.isArray(q.options) || q.options.length !== 4
+      || !q.options.every((o, i) => o?.label === "ABCD"[i] && typeof o.text === "string" && typeof o.isCorrect === "boolean")
+      || q.options.filter(o => o.isCorrect).length !== 1 || !q.options[index]?.isCorrect
+      || q.importId !== normalizationDigest(["NEET", e1PaperHash, "E1", String(number), ""])) return false;
+
+    // The reviewed E1 has no passages; its four options always have numeric
+    // source labels 1–4. The database import strips sourceLabel and adds isCorrect.
+    const options = q.options.map(({ label, text }, i) => ({ label, text, sourceLabel: String(i + 1) }));
+    const contentHash = normalizationDigest([q.text, options, "", q.matchLists ?? null]);
+    return contentHash === q.normalization?.contentHash;
+  }) && fingerprint(items.map(q => q.importId + ":" + q.normalization?.contentHash)) === e1ContentHash
+    && fingerprint(items.map(q => {
+      const refs = [...new Set([...(q.diagrams ?? []).map(d => d.ref), ...(q.diagramRef ? [q.diagramRef] : [])])];
+      return q.importId + ":" + refs.sort().join(",");
+    })) === e1DiagramHash;
 }
 
 // NTA press release 2, 17 October 2020, tables 10(a), 10(e), 10(f).
