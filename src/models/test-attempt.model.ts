@@ -27,6 +27,8 @@ const testAttemptSchema = new mongoose.Schema(
           type: Boolean || null,
         },
         isSkipped: Boolean,
+        markedForReview: Boolean,
+        revision: Number,
       },
     ],
 
@@ -53,12 +55,13 @@ const testAttemptSchema = new mongoose.Schema(
     coachNote: String,
     status: {
       type: String,
-      enum: ["in-progress", "completed", "expired", "abandoned"],
+      enum: ["ready", "in-progress", "completed", "expired", "abandoned"],
       default: "in-progress",
     },
 
     timeTaken: Number, // seconds
     startedAt: Date,
+    expiresAt: Date,
     submittedAt: Date,
   },
   { timestamps: true },
@@ -66,6 +69,7 @@ const testAttemptSchema = new mongoose.Schema(
 
 
 testAttemptSchema.index({ userId: 1, submittedAt: -1 });
+testAttemptSchema.index({ status: 1, expiresAt: 1 });
 testAttemptSchema.index({ coachStatus: 1, submittedAt: 1 }, { sparse: true });
 testAttemptSchema.index({
   userId: 1,

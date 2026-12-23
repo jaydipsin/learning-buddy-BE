@@ -3,6 +3,8 @@ import mongoose from "mongoose";
 import User from "../models/user.model.js";
 import Otp from "../models/otp.model.js";
 import { MockTest } from "../models/mock-test.model.js";
+import TestAttempt from "../models/test-attempt.model.js";
+import MockTestGenerationJob from "../models/mock-test-generation-job.model.js";
 
 dotenv.config();
 
@@ -11,9 +13,8 @@ const mongoConnect = (cb: () => void) => {
     .connect(process.env.MONGO_URI as string)
     .then(async () => {
       // Auth relies on unique email, username, Google identity and OTP indexes.
-      await Promise.all([User.createIndexes(), Otp.createIndexes()]);
-      await MockTest.syncIndexes();
-      await MockTest.createIndexes();
+      await Promise.all([User.createIndexes(), Otp.createIndexes(), MockTest.createIndexes(),
+        TestAttempt.createIndexes(), MockTestGenerationJob.createIndexes()]);
       cb();
       console.log("Connected to MongoDB via Mongoose");
     })

@@ -8,6 +8,8 @@ import { limiter } from "./middlewares/limiter.js";
 // Note: If your tsconfig uses "moduleResolution": "nodenext",
 // keeping the .js extension here is actually correct and required by Node!
 import { startAttemptCoach } from "./services/attempt-coach.js";
+import { startInventoryReconciliation } from "./services/question-inventory.service.js";
+import { initMockTestTimerWorker } from "./workers/timer.worker.js";
 import { mongoConnect } from "./utils/db.js";
 import indexRoute from "./routes/index.routes.js";
 import authRoute from "./routes/auth.route.js";
@@ -58,6 +60,8 @@ app.use(globalErrorHandler);
 
 mongoConnect(() => {
   startAttemptCoach();
+  startInventoryReconciliation();
+  initMockTestTimerWorker();
   app.listen(PORT, () => {
     console.log(`🚀 Server is running on port ${PORT}!`);
   });
