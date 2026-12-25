@@ -1,113 +1,48 @@
-import dotenv from "dotenv";
-
-import { cookiesConfigration } from "../helper/cookie-config.js";
+import { cookieOptions, cookiesConfigration } from "../helper/cookie-config.js";
 import { Request, Response } from "express";
 import { ApiError } from "../utils/ApiError.js";
 import {
-  forgotPasswordService,
-  loginUserService,
-  logoutUserService,
-  registerUserService,
-  resetPasswordService,
-  verifyOtpService,
+  forgotPasswordService, loginUserService, logoutUserService,
+  registerUserService, resetPasswordService, verifyOtpService, resendOtpService,
 } from "../services/auth.service.js";
 
-import { getClientIpAddress } from "../utils/helper.js";
-
-dotenv.config();
-
-
-// ---------------------------------------------------------------
-// * Handle user registration, login, logout, and OTP verification
-// ---------------------------------------------------------------
-
 export const handleRegister = async (req: Request, res: Response) => {
-  const body = req.body;
-
-  const tokens = await registerUserService(body);
-  if (!tokens) {
-    throw new ApiError("User registration failed", 500);
-  }
-  const { userData } = tokens;
-  console.log("tokens", tokens);
-  return res.status(201).json({
-    message: "User created successfully",
-    data: {
-      userData,
-    },
-  });
+  const { message, userData } = await registerUserService(req.body);
+  return res.status(201).json({ message, data: { userData } });
 };
 
 export const handleLogin = async (req: Request, res: Response) => {
-  const user = await loginUserService(req.body, {
-    ipAddress: getClientIpAddress(req),
-  });
-  if (!user) {
-    throw new ApiError("User login failed", 500);
-  }
-  const { accessToken, refreshToken, userData } = user;
-
-  res.cookie("refreshToken", refreshToken, cookiesConfigration);
-  res.status(200).json({
-    message: "Login successful",
-    data: {
-      accessToken,
-      userData,
-    },
-  });
+  const { accessToken, refreshToken, userData, message } = await loginUserService(req.body);
+  if (refreshToken) res.cookie("refreshToken", refreshToken, cookiesConfigration);
+  else res.clearCookie("refreshToken", cookieOptions);
+  return res.status(200).json({ message, data: { accessToken, userData } });
 };
 
 export const handleLogout = async (req: Request, res: Response) => {
-  const authHeader = req.headers.authorization;
-  if (!authHeader || !authHeader.startsWith("Bearer ")) {
-    throw new ApiError("Authorization header missing or malformed", 400);
-  }
-  const accessToken = authHeader.split(" ")[1];
-
-  const refreshToken = req.cookies.refreshToken;
-  const logoutResult = await logoutUserService({ accessToken, refreshToken });
-  if (!logoutResult) {
-    throw new ApiError("Logout failed", 500);
-  }
-  res.clearCookie("refreshToken", cookiesConfigration);
+  const accessToken = /^Bearer ([^\s]+)$/i.exec(req.headers.authorization || "")?.[1];
+  await logoutUserService({ accessToken, refreshToken: req.cookies.refreshToken });
+  res.clearCookie("refreshToken", cookieOptions);
   return res.status(200).json({ message: "Logout successful" });
 };
 
 export const handleOtpVerification = async (req: Request, res: Response) => {
-  const { email, otp } = req.body;
-
-  const tokens = await verifyOtpService(email, otp);
-  const { accessToken, refreshToken } = tokens;
-
+  const { accessToken, refreshToken, userData } = await verifyOtpService(req.body.email, req.body.otp);
   res.cookie("refreshToken", refreshToken, cookiesConfigration);
-  res.status(200).json({
-    message: "Otp verified",
-    data: {
-      accessToken,
-    },
-  });
+  return res.status(200).json({ message: "OTP verified", data: { accessToken, userData } });
 };
 
 export const handleForgotPassword = async (req: Request, res: Response) => {
-  const { email } = req.body;
+  return res.status(200).json(await forgotPasswordService(req.body.email));
+};
 
-  if (!email) {
-    throw new ApiError("Email is required", 400);
-  }
-
-  const result = await forgotPasswordService(email);
-  return res.status(200).json(result);
+export const handleResendOtp = async (req: Request, res: Response) => {
+  return res.status(200).json(await resendOtpService(req.body.email));
 };
 
 export const resetPassword = async (req: Request, res: Response) => {
-  const { newPassword, confirmNewPassword } = req.body;
-  const token = (req.params.token || req.query.token || req.body.token) as string;
-
-  if (!token) {
-    throw new ApiError("Reset password token is required", 400);
-  }
-
-  const resetPasswordResult = await resetPasswordService(token, newPassword);
-  return res.status(200).json(resetPasswordResult);
+  const token = req.params.token;
+  if (typeof token !== "string") throw new ApiError("Reset password token is required", 400);
+  const result = await resetPasswordService(token, req.body.newPassword);
+  res.clearCookie("refreshToken", cookieOptions);
+  return res.status(200).json(result);
 };
-

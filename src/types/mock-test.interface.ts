@@ -9,6 +9,9 @@ export interface IMockTestQuestion {
 }
 
 export interface IPresetMeta {
+  mode?: MockTestMode;
+  sourceAttemptId?: Types.ObjectId;
+  benchmarkPaper?: string;
   pyqYears?: number[];
   subjects?: string[];
   topics?: string[];
@@ -34,10 +37,15 @@ export interface IMockTest extends Document {
 
 export interface IGenerateMockTestPayload {
   courseId: string;
+  benchmarkPaper?: string;
+  mode?: MockTestMode;
+  sourceAttemptId?: string;
+  requestId?: string;
   subject?: string | string[];
   topic?: string;
   pyqYears?: number[];
   difficulty?: string;
+  questionCount?: number;
   isPublic: boolean;
   sourceType: TEST_CREATION_SOURCE_TYPE;
   userId: string;
@@ -59,16 +67,8 @@ export type MockTestGenerationJobStatus =
   | "completed"
   | "failed";
 
-export interface IMockTestGenerationJobPayload {
-  courseId: string;
-  subject?: string | string[];
-  topic?: string;
-  pyqYears?: number[];
-  difficulty?: string;
-  isPublic: boolean;
-  sourceType: TEST_CREATION_SOURCE_TYPE;
-  userId: string;
-}
+export type MockTestMode = "quick" | "year" | "subject" | "full" | "mistakes";
+export type IMockTestGenerationJobPayload = IGenerateMockTestPayload;
 
 export interface IMockTestGenerationJobResponse {
   jobId: Types.ObjectId;

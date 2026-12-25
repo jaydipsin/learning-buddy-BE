@@ -1,89 +1,28 @@
 import nodemailer from "nodemailer";
 import dotenv from "dotenv";
-
 dotenv.config();
 
-console.log("Email user from env:", process.env.EMAIL_USER); // Debug log
+const testing = process.env.NODE_ENV === "test";
+const testSmtpPort = Number(process.env.AUTH_TEST_SMTP_PORT);
+const transporter = testing
+  ? (Number.isInteger(testSmtpPort) && testSmtpPort > 0 && testSmtpPort <= 65535
+    ? nodemailer.createTransport({ host: "127.0.0.1", port: testSmtpPort, secure: false, ignoreTLS: true }) : null)
+  : nodemailer.createTransport({
+      service: "gmail",
+      auth: { user: process.env.EMAIL_USER, pass: process.env.EMAIL_PASS },
+    });
 
-const transporter = nodemailer.createTransport({
-  service: "gmail",
-  auth: {
-    user: process.env.EMAIL_USER, // NOT your real email
-    pass: process.env.EMAIL_PASS, // NOT your real password
-  },
-});
+type SendEmailContent = { text?: string; html?: string };
 
-type SendEmailContent = {
-  text?: string;
-  html?: string;
-};
-
-export const sendLoginEmail = async (
-  to: string,
-  subject: string,
-  content: string | SendEmailContent,
-) => {
-  // const normalizedContent: SendEmailContent =
-  //   typeof content === "string" ? { text: content } : content;
-
-  // if (!normalizedContent.text && !normalizedContent.html) {
-  //   throw new Error("Email content is required.");
-  // }
-
-  // await transporter.sendMail({
-  //   from: process.env.EMAIL_USER,
-  //   to,
-  //   subject,
-  //   text: normalizedContent.text,
-  //   html: normalizedContent.html,
-  // });
-
-  console.log(`Login email sent to ${to} with subject "${subject}"`);
-};
-
-export const sendOtpEmail = async (
-  to: string,
-  subject: string,
-  content: string | SendEmailContent,
-) => {
-  const normalizedContent: SendEmailContent =
-    typeof content === "string" ? { text: content } : content;
-
-  if (!normalizedContent.text && !normalizedContent.html) {
-    throw new Error("Email content is required.");
-  }
-
-  console.log("Email content", normalizedContent);
-
+const sendEmail = async (to: string, subject: string, content: string | SendEmailContent) => {
+  const normalized = typeof content === "string" ? { text: content } : content;
+  if (!normalized.text && !normalized.html) throw new Error("Email content is required");
+  if (!transporter) throw new Error("Test SMTP is disabled; configure a local synthetic receiver");
   await transporter.sendMail({
-    from: process.env.EMAIL_USER,
-    to,
-    subject,
-    text: normalizedContent.text,
-    html: normalizedContent.html,
+    from: testing ? "auth-test@example.test" : process.env.EMAIL_USER,
+    to, subject, text: normalized.text, html: normalized.html,
   });
-  console.log(`OTP email sent to ${to} with subject "${content}"`);
 };
-
-export const sendPasswordResetEmail = async (
-  to: string,
-  subject: string,
-  content: string | SendEmailContent,
-) => {
-  const normalizedContent: SendEmailContent =
-    typeof content === "string" ? { text: content } : content;
-
-  if (!normalizedContent.text && !normalizedContent.html) {
-    throw new Error("Email content is required.");
-  }
-
-  await transporter.sendMail({
-    from: process.env.EMAIL_USER,
-    to,
-    subject,
-    text: normalizedContent.text,
-    html: normalizedContent.html,
-  });
-  console.log(`Password reset email sent to ${to}`);
-};
-
+export const sendOtpEmail = sendEmail;
+export const sendPasswordResetEmail = sendEmail;
+export const sendLoginEmail = sendEmail;

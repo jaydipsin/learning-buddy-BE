@@ -18,7 +18,7 @@ export interface ISubjectPerformance {
   skipped: number;
 }
 
-export type AttemptStatus = "in-progress" | "completed" | "abandoned";
+export type AttemptStatus = "in-progress" | "completed" | "expired" | "abandoned";
 
 export interface ITestAttempt extends Document {
   userId?: Types.ObjectId;
@@ -45,5 +45,5 @@ export interface ISubmitAnswerPayload {
 
 export interface ISubmitAnswerResponse {
   success: boolean;
-  data: ISubmittedAnswer;
+  data: Omit<ISubmittedAnswer, "isCorrect">;
 }

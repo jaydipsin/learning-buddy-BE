@@ -1,20 +1,28 @@
 import dotenv from "dotenv";
 import mongoose from "mongoose";
-import { initMockTestTimerWorker } from "../workers/timer.worker.js";
 import User from "../models/user.model.js";
+import Otp from "../models/otp.model.js";
+import { MockTest } from "../models/mock-test.model.js";
+import TestAttempt from "../models/test-attempt.model.js";
+import MockTestGenerationJob from "../models/mock-test-generation-job.model.js";
 
 dotenv.config();
 
 const mongoConnect = (cb: () => void) => {
   mongoose
-    .connect(process.env.MONGO_DB_SRV_URI as string)
+    .connect(process.env.MONGO_URI as string)
     .then(async () => {
-      await User.syncIndexes().catch((err) => console.error("Error syncing user indexes:", err));
+      // Auth relies on unique email, username, Google identity and OTP indexes.
+      await Promise.all([User.createIndexes(), Otp.createIndexes(), MockTest.createIndexes(),
+        TestAttempt.createIndexes(), MockTestGenerationJob.createIndexes()]);
       cb();
-      initMockTestTimerWorker();
       console.log("Connected to MongoDB via Mongoose");
     })
-    .catch((err) => console.log(err));
+    .catch(async () => {
+      console.error("Database connection or index initialization failed");
+      await mongoose.disconnect().catch(() => {});
+      process.exitCode = 1;
+    });
 };
 
 export { mongoConnect };

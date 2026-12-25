@@ -1,26 +1,24 @@
-import {
-  generateAccessToken,
-  generateRefreshToken,
-  generateResetPasswordToken,
-} from "../utils/generate-token.js";
-import User, { IUser } from "../models/user.model.js";
 import bcrypt from "bcrypt";
+import crypto from "crypto";
+import User, { IUser } from "../models/user.model.js";
+import Course from "../models/course.model.js";
+import Otp from "../models/otp.model.js";
+import { ApiError } from "../utils/ApiError.js";
 import {
   ILoginRequest,
   ILogoutParams,
   IRegisterRequest,
 } from "../validators/auth.validator.js";
-import { ApiError } from "../utils/ApiError.js";
-import jwt from "jsonwebtoken";
-import { blacklistToken } from "../utils/token-blacklist.js";
-import { IJwtPayload as JwtPayload } from "../types/jwt.interface.js";
-import Course from "../models/course.model.js";
-import { LoginMetadata } from "../types/global.types.js";
-import Subject from "../models/subject.model.js";
 import { IAuthResponse, IUserProfile } from "../types/auth.interface.js";
-import mongoose from "mongoose";
-import crypto from "crypto";
-import Otp from "../models/otp.model.js";
+import { LoginMetadata } from "../types/global.types.js";
+import {
+  generateAccessToken,
+  generateRefreshToken,
+  generateResetPasswordToken,
+  getUserFromAccessToken,
+  getUserFromRefreshToken,
+  hashToken,
+} from "../utils/generate-token.js";
 import { sendOtpEmail, sendPasswordResetEmail } from "./email.service.js";
 import {
   buildOtpVerificationEmailHtml,
@@ -28,383 +26,339 @@ import {
   OTP_VERIFICATION_EMAIL_SUBJECT,
   PASSWORD_RESET_EMAIL_SUBJECT,
 } from "../constants.js";
+import { clientUrl } from "../helper/cookie-config.js";
 
+const OTP_MAX_ATTEMPTS = 5;
+const OTP_RESEND_DELAY = 60_000;
+const dummyPasswordHash = bcrypt.hashSync(
+  crypto.randomBytes(32).toString("hex"),
+  10,
+);
+const invalidCredentials = () => new ApiError("Invalid email or password", 401);
+const invalidRefresh = () =>
+  new ApiError("Invalid or expired refresh token", 401);
+const invalidOtp = () =>
+  new ApiError(
+    "Invalid, expired or exhausted OTP. Sign in again to request a new code.",
+    400,
+  );
+
+export const authProfile = (user: IUser): IUserProfile => ({
+  _id: user._id,
+  email: user.email,
+  userName: user.userName,
+  course: user.course,
+  activeCourse: user.activeCourse,
+  streak: user.streak,
+  role: user.role,
+  isUserVerified: user.isUserVerified,
+  isPremium: user.isPremium,
+});
+
+const isPasswordHash = (value?: string) =>
+  typeof value === "string" && /^\$2[aby]\$\d{2}\$/.test(value);
+
+const sessionTokens = (user: IUser, sid: string) => {
+  const claims = { _id: user._id, email: user.email, role: user.role, sid };
+  return {
+    accessToken: generateAccessToken(claims),
+    refreshToken: generateRefreshToken(claims),
+  };
+};
+
+// One active session per account, matching the existing single refresh-token model.
+export const createSession = async (
+  user: IUser,
+  conditions: Record<string, unknown> = {},
+) => {
+  const sid = crypto.randomUUID();
+  const tokens = sessionTokens(user, sid);
+  const updated = await User.findOneAndUpdate(
+    { _id: user._id, isUserVerified: true, ...conditions },
+    {
+      $set: {
+        authSessionId: sid,
+        refreshToken: hashToken(tokens.refreshToken),
+      },
+    },
+    { new: true },
+  );
+  if (!updated) throw invalidCredentials();
+  return { ...tokens, userData: authProfile(updated) };
+};
+
+export const refreshSession = async (refreshToken?: string) => {
+  if (!refreshToken) throw invalidRefresh();
+  const claims = getUserFromRefreshToken(refreshToken);
+  const filter = {
+    _id: claims._id,
+    authSessionId: claims.sid,
+    refreshToken: hashToken(refreshToken),
+    isUserVerified: true,
+  };
+  const user = await User.findOne(filter);
+  if (!user) throw invalidRefresh();
+  const tokens = sessionTokens(user, claims.sid);
+  const replacement = await User.updateOne(filter, {
+    $set: { refreshToken: hashToken(tokens.refreshToken) },
+  });
+  if (replacement.modifiedCount !== 1) throw invalidRefresh();
+  return tokens;
+};
 
 export const registerUserService = async (
-  userData: IRegisterRequest,
+  data: IRegisterRequest,
 ): Promise<Partial<IAuthResponse>> => {
-  console.log("userData:", userData);
-  const existingUser = await User.findOne({
-    $or: [{ email: userData.email }, { userName: userData.userName }],
-  });
-  console.log("Existing user:", existingUser);
-  if (existingUser) {
-    console.log("verfied")
-    if (existingUser.isUserVerified) {
-      throw new ApiError("Account already exists", 409);
-    } else {
-      console.log("unverfied")
-      await generateOtpService(existingUser.email, existingUser._id);
-      throw new ApiError("Account exists but is not verified. OTP sent again. Try to login and verify with otp", 409);
+  const existing = await User.findOne({
+    $or: [{ email: data.email }, { userName: data.userName }],
+  }).select("+password");
+  if (existing) {
+    if (
+      existing.email === data.email &&
+      !existing.isUserVerified &&
+      isPasswordHash(existing.password) &&
+      (await bcrypt.compare(data.password, existing.password))
+    ) {
+      await generateOtpService(existing.email);
+      return {
+        message: "Account awaits verification",
+        userData: authProfile(existing),
+      };
     }
-
-
+    throw new ApiError("Account already exists", 409);
   }
-
-  const hashPassword = await bcrypt.hash(userData.password, 10);
-
-  const courseIds = await Promise.all(
-    userData.course.map(async (courseId: string) => {
-      const existingCourse = await Course.findOne({ _id: courseId });
-      return existingCourse?._id;
-    }),
-  );
-  const filteredCourseIds = courseIds.filter(
-    (courseId: mongoose.Types.ObjectId | undefined) => courseId !== undefined,
-  );
-
-  const newUser = await User.create({
-    userName: userData.userName,
-    email: userData.email,
-    password: hashPassword,
-    course: filteredCourseIds,
-    activeCourse: filteredCourseIds[0],
-    role: userData.role,
+  const courseIds = [...new Set(data.course)];
+  const courses = await Course.find({ _id: { $in: courseIds } }).select("_id");
+  if (courses.length !== courseIds.length)
+    throw new ApiError("Select valid courses", 400);
+  const user = await User.create({
+    userName: data.userName,
+    email: data.email,
+    password: await bcrypt.hash(data.password, 10),
+    course: courseIds,
+    activeCourse: courseIds[0],
+    role: "student",
     isUserVerified: false,
   });
-
-  await generateOtpService(userData.email);
-
-  if (!newUser) {
-    throw new ApiError("Failed to create user", 500);
-  }
-
-  await newUser.save();
-
-  const userResponse: IUserProfile = {
-    _id: newUser._id,
-    email: newUser.email,
-    userName: newUser.userName,
-    course: newUser.course,
-    streak: newUser.streak,
-    role: newUser.role,
-    isUserVerified: newUser.isUserVerified,
-    activeCourse: newUser.activeCourse,
-    isPremium: newUser.isPremium,
-  };
-
-  return {
-    message: "User created successfully",
-    userData: userResponse,
-  };
+  await generateOtpService(user.email);
+  return { message: "User created successfully", userData: authProfile(user) };
 };
 
 export const loginUserService = async (
-  userData: ILoginRequest,
-  metadata?: LoginMetadata,
+  data: ILoginRequest,
+  _metadata?: LoginMetadata,
 ): Promise<IAuthResponse> => {
-  const { email, password } = userData;
-
-  const user = await User.findOne({ email }).select("+password");
-
-  console.log("User found:", user); // Debug log
-  console.log("User found:", email); // Debug log
-  if (!user) {
-    throw new ApiError("Invalid email or password", 401);
-  }
-
-  const isPasswordValid = await bcrypt.compare(
-    password,
-    user.password as string,
+  const user = await User.findOne({ email: data.email }).select("+password");
+  const hasPassword = isPasswordHash(user?.password);
+  const valid = await bcrypt.compare(
+    data.password,
+    hasPassword ? user.password : dummyPasswordHash,
   );
-
-  if (!isPasswordValid) {
-    throw new ApiError("Invalid  password", 401);
-  }
-
+  if (!user || !hasPassword || !valid) throw invalidCredentials();
   if (!user.isUserVerified) {
-    await generateOtpService(user.email, user._id);
+    await generateOtpService(user.email);
     return {
       accessToken: null,
-      userData: {
-        _id: user._id,
-        email: user.email,
-        userName: user.userName,
-        course: user.course,
-        streak: user.streak,
-        activeCourse: user.activeCourse,
-        role: user.role,
-        isUserVerified: user.isUserVerified,
-        isPremium: user.isPremium,
-      },
-      message: "User is not verified. OTP sent again. Try to login and verify with otp",
-    }
-  }
-
-  const refreshToken = generateRefreshToken({
-    _id: user._id,
-    email: user.email,
-    role: user.role,
-  });
-  const accessToken = generateAccessToken({
-    _id: user._id,
-    email: user.email,
-    role: user.role,
-  });
-  user.refreshToken = refreshToken;
-  await user.save();
-
-  // need to uncomment for production
-
-  const loginDateTime = new Date();
-  const ipAddress = metadata?.ipAddress || "Unknown IP";
-
-  // void sendEmail(user.email, LOGIN_NOTIFICATION_EMAIL_SUBJECT, {
-  //   text: buildLoginNotificationEmailText({ loginDateTime, ipAddress }),
-  //   html: buildLoginNotificationEmailHtml({ loginDateTime, ipAddress }),
-  // }).catch((error) => {
-  //   console.error("Failed to send login notification email", error);
-  // });
-
-  const userResponse: IUserProfile = {
-    _id: user._id,
-    email: user.email,
-    userName: user.userName,
-    course: user.course,
-    streak: user.streak,
-    activeCourse: user.activeCourse,
-    role: user.role,
-    isUserVerified: user.isUserVerified,
-    isPremium: user.isPremium,
-  };
-
-  if (!user.isUserVerified) {
-    return {
-      accessToken: null,
-      userData: userResponse,
-      message: "User is not verified. Please verify your email address.",
+      userData: authProfile(user),
+      message: "Please verify your email address using the OTP.",
     };
   }
-
-  return {
-    accessToken,
-    userData: userResponse,
-    refreshToken,
-    message: "User logged in successfully",
-  };
+  const session = await createSession(user, { password: user.password });
+  return { ...session, message: "User logged in successfully" };
 };
 
-export const generateOtpService = async (
-  email: string,
-  userId?: mongoose.Types.ObjectId,
-) => {
+export const generateOtpService = async (email: string) => {
+  const otp = crypto.randomInt(100000, 1000000).toString();
+  const otpHash = await bcrypt.hash(otp, 10);
+  const now = new Date();
   try {
-    const otp = crypto.randomInt(100000, 999999).toString();
-    const hashedOtp = await bcrypt.hash(otp, 10);
-
     await Otp.findOneAndUpdate(
-      { email },
       {
-        otpHash: hashedOtp,
-        expiresAt: new Date(Date.now() + 5 * 60 * 1000),
+        email,
+        $or: [
+          { updatedAt: { $lte: new Date(now.getTime() - OTP_RESEND_DELAY) } },
+          { expiresAt: { $lte: now } },
+        ],
       },
       {
-        upsert: true,
-        new: true,
+        $set: {
+          otpHash,
+          expiresAt: new Date(now.getTime() + 5 * 60_000),
+          attempts: 0,
+        },
       },
+      { upsert: true, new: true },
     );
-
-    const otpEmailHtml = buildOtpVerificationEmailHtml({ otp });
-    sendOtpEmail(email, OTP_VERIFICATION_EMAIL_SUBJECT, { html: otpEmailHtml });
   } catch (error) {
-    console.error("Error generating OTP:", error);
-    throw new ApiError("Failed to generate OTP", 500);
+    // Existing fresh record: a concurrent request or resend within the cooldown.
+    if (error?.code === 11000) return;
+    throw error;
+  }
+  try {
+    await sendOtpEmail(email, OTP_VERIFICATION_EMAIL_SUBJECT, {
+      html: buildOtpVerificationEmailHtml({ otp }),
+    });
+  } catch {
+    await Otp.deleteOne({ email, otpHash });
+    throw new ApiError(
+      "Could not send verification email. Please sign in and try again.",
+      503,
+    );
   }
 };
 
 export const verifyOtpService = async (email: string, otp: string) => {
-  try {
-    const otpRecord = await Otp.findOne({ email });
-    if (!otpRecord) {
-      throw new ApiError("User not found", 404);
-    }
-    if (otpRecord.expiresAt < new Date()) {
-      await Otp.deleteOne({ email });
-      throw new ApiError("OTP expired", 400);
-    }
-    const isOtpValid = await bcrypt.compare(otp, otpRecord.otpHash);
-    if (!isOtpValid) {
-      throw new ApiError("Invalid OTP", 400);
-    }
+  // Atomically reserve a guess before comparing so concurrent requests cannot bypass the cap.
+  const record = await Otp.findOneAndUpdate(
+    {
+      email,
+      expiresAt: { $gt: new Date() },
+      $or: [
+        { attempts: { $lt: OTP_MAX_ATTEMPTS } },
+        { attempts: { $exists: false } },
+      ],
+    },
+    { $inc: { attempts: 1 } },
+    { new: true, timestamps: false },
+  );
+  if (!record || !(await bcrypt.compare(otp, record.otpHash)))
+    throw invalidOtp();
+  const consumed = await Otp.findOneAndDelete({
+    _id: record._id,
+    otpHash: record.otpHash,
+    expiresAt: { $gt: new Date() },
+  });
+  if (!consumed) throw invalidOtp();
+  const user = await User.findOneAndUpdate(
+    { email, isUserVerified: false },
+    { $set: { isUserVerified: true } },
+    { new: true },
+  );
+  if (!user) throw invalidOtp();
+  return {
+    ...(await createSession(user)),
+    message: "OTP verified successfully",
+  };
+};
 
-    const user = await User.findOne({ email });
-    if (!user) {
-      throw new ApiError("User not found", 404);
+export const resendOtpService = async (email: string) => {
+  if (await User.exists({ email, isUserVerified: false })) {
+    try {
+      await generateOtpService(email);
+    } catch {
+      console.error("OTP resend email delivery failed");
     }
-    if (user.isUserVerified) {
-      throw new ApiError("User already verified", 400);
-    }
-    await Otp.deleteOne({ email });
-    user.isUserVerified = true;
-
-    const refreshToken = generateRefreshToken({
-      _id: user._id,
-      email: user.email,
-      role: user.role,
-    });
-    const accessToken = generateAccessToken({
-      _id: user._id,
-      email: user.email,
-      role: user.role,
-    });
-
-    user.refreshToken = refreshToken;
-    await user.save();
-
-    return {
-      accessToken,
-      refreshToken,
-      message: "OTP verified successfully",
-    };
-  } catch (error) {
-    if (error instanceof ApiError) {
-      throw error;
-    }
-
-    console.error(error);
-
-    throw new ApiError("Internal server error", 500);
   }
+  return {
+    message:
+      "If the account needs verification, a code has been sent. Please check your email.",
+  };
+};
+
+const resetResponse = {
+  message:
+    "If an account with that email exists, a password reset link has been sent.",
 };
 
 export const forgotPasswordService = async (email: string) => {
-  const user = await User.findOne({ email }).select(
-    "+resetToken +resetTokenExpires",
+  const user = await User.findOne({ email, isUserVerified: true }).select(
+    "+password",
   );
-
-  if (!user) {
-    return {
-      message:
-        "If an account with that email exists, a password reset link has been sent.",
-    };
-  }
-
-  if (!user.isUserVerified) {
-    throw new ApiError(
-      "Please verify your email before resetting your password.",
-      403,
+  if (!user || !isPasswordHash(user.password)) return resetResponse;
+  const { token, hashedToken, resetTokenExpiresTime } =
+    generateResetPasswordToken(user);
+  // A live reset token is retained to prevent repeated mail and link invalidation.
+  const updated = await User.updateOne(
+    {
+      _id: user._id,
+      password: user.password,
+      $or: [
+        { resetTokenExpires: { $lte: new Date() } },
+        { resetTokenExpires: null },
+      ],
+    },
+    {
+      $set: {
+        resetToken: hashedToken,
+        resetTokenExpires: resetTokenExpiresTime,
+      },
+    },
+  );
+  if (updated.modifiedCount !== 1) return resetResponse;
+  const resetUrl = new URL("/reset-password", clientUrl);
+  resetUrl.searchParams.set("token", token);
+  try {
+    await sendPasswordResetEmail(user.email, PASSWORD_RESET_EMAIL_SUBJECT, {
+      html: buildPasswordResetEmailHtml({ resetUrl: resetUrl.toString() }),
+    });
+  } catch {
+    await User.updateOne(
+      { _id: user._id, resetToken: hashedToken },
+      { $unset: { resetToken: "", resetTokenExpires: "" } },
     );
+    console.error("Password reset email delivery failed");
   }
-
-  if (
-    user.resetToken &&
-    user.resetTokenExpires &&
-    user.resetTokenExpires > new Date()
-  ) {
-    return {
-      message:
-        "A password reset link has already been sent. Please check your email.",
-    };
-  }
-
-  const resetToken = generateResetPasswordToken({
-    _id: user._id.toString(),
-    email: user.email,
-    role: user.role,
-  });
-
-  user.resetToken = resetToken.hashedToken;
-  user.resetTokenExpires = resetToken.resetTokenExpiresTime;
-  await user.save();
-
-  const baseUrl = process.env.CLIENT_URL || "http://localhost:8100";
-  const resetUrl = `${baseUrl}/reset-password?token=${resetToken.token}`;
-
-  const resetEmailHtml = buildPasswordResetEmailHtml({ resetUrl });
-  await sendPasswordResetEmail(user.email, PASSWORD_RESET_EMAIL_SUBJECT, {
-    html: resetEmailHtml,
-  });
-
-  return {
-    message: "Password reset link sent successfully.",
-  };
+  return resetResponse;
 };
 
 export const resetPasswordService = async (
   token: string,
   newPassword: string,
 ) => {
-  try {
-    const hashedToken = crypto
-      .createHash("sha256")
-      .update(token)
-      .digest("hex");
-
-    const user = await User.findOne({
-      resetToken: hashedToken,
-    }).select("+resetToken +resetTokenExpires +password");
-
-    if (!user) {
-      throw new ApiError("Invalid or expired reset token", 400);
-    }
-
-    if (!user.resetTokenExpires || user.resetTokenExpires < new Date()) {
-      user.resetToken = undefined;
-      user.resetTokenExpires = undefined;
-      await user.save();
-      throw new ApiError(
-        "Password reset token has expired. Please request a new one.",
-        400,
-      );
-    }
-
-    const hashPassword = await bcrypt.hash(newPassword, 10);
-    user.password = hashPassword;
-    user.resetToken = undefined;
-    user.resetTokenExpires = undefined;
-    await user.save();
-
-    return {
-      message: "Password reset successful",
-    };
-  } catch (error) {
-    if (error instanceof ApiError) {
-      throw error;
-    }
-    console.error("Error resetting password:", error);
-    throw new ApiError("Internal server error", 500);
-  }
+  if (!/^[a-f\d]{64}$/i.test(token))
+    throw new ApiError("Invalid or expired reset token", 400);
+  const password = await bcrypt.hash(newPassword, 10);
+  const result = await User.updateOne(
+    {
+      resetToken: hashToken(token),
+      resetTokenExpires: { $gt: new Date() },
+      isUserVerified: true,
+    },
+    {
+      $set: { password },
+      $unset: {
+        resetToken: "",
+        resetTokenExpires: "",
+        refreshToken: "",
+        authSessionId: "",
+      },
+    },
+  );
+  if (result.modifiedCount !== 1)
+    throw new ApiError("Invalid or expired reset token", 400);
+  return { message: "Password reset successful" };
 };
-
 
 export const logoutUserService = async ({
   refreshToken,
   accessToken,
 }: ILogoutParams) => {
-  const user = jwt.verify(
-    refreshToken,
-    process.env.JWT_REFRESH_SECRET_KEY,
-  ) as JwtPayload;
-  if (!user) {
-    throw new ApiError("Invalid refresh token", 401);
+  // A valid current refresh cookie can revoke the session even when the access token expired.
+  let refreshClaims;
+  let accessClaims;
+  try {
+    if (refreshToken) refreshClaims = getUserFromRefreshToken(refreshToken);
+  } catch {}
+  try {
+    if (accessToken) accessClaims = getUserFromAccessToken(accessToken);
+  } catch {}
+  let revoked = false;
+  if (refreshClaims) {
+    const result = await User.updateOne(
+      {
+        _id: refreshClaims._id,
+        authSessionId: refreshClaims.sid,
+        refreshToken: hashToken(refreshToken),
+      },
+      { $unset: { refreshToken: "", authSessionId: "" } },
+    );
+    revoked = result.modifiedCount === 1;
   }
-  const accessTokenUser = jwt.verify(
-    accessToken,
-    process.env.JWT_ACCESS_SECRET_KEY,
-  ) as JwtPayload;
-
-  const dbUser = await User.findOne({ _id: user._id });
-  if (!dbUser) {
-    throw new ApiError("User not found", 400);
+  if (accessClaims && !revoked) {
+    await User.updateOne(
+      { _id: accessClaims._id, authSessionId: accessClaims.sid },
+      { $unset: { refreshToken: "", authSessionId: "" } },
+    );
   }
-
-  dbUser.refreshToken = null;
-  await dbUser.save();
-
-  blacklistToken(refreshToken, user.exp);
-  blacklistToken(accessToken, accessTokenUser.exp);
-
-  return {
-    message: "User logged out successfully",
-  };
+  return { message: "User logged out successfully" };
 };

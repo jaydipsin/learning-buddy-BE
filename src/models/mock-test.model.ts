@@ -60,6 +60,8 @@ const mockTestSchema = new mongoose.Schema(
       enum: ["PYQ_BASED", "USER_CREATED", "ADMIN_CREATED"],
       required: true,
     },
+    // Store the exact question content and key used for this test, privately.
+    questionSnapshot: { type: mongoose.Schema.Types.Mixed, select: false },
 
     isPublic: {
       type: Boolean,
@@ -72,6 +74,9 @@ const mockTestSchema = new mongoose.Schema(
     },
 
     presetMeta: {
+      mode: { type: String, enum: ["quick", "subject", "year", "full", "mistakes"] },
+      sourceAttemptId: { type: mongoose.Schema.Types.ObjectId, ref: "TestAttempt" },
+      benchmarkPaper: String,
       pyqYears: [Number],
 
       subjects: [String],
@@ -80,7 +85,7 @@ const mockTestSchema = new mongoose.Schema(
 
       difficulty: {
         type: String,
-        enum: ["easy", "medium", "hard"],
+        enum: ["easy", "medium", "hard", "adaptive"],
       },
 
       questionCount: Number,
@@ -118,5 +123,8 @@ const mockTestTimerSchema = new mongoose.Schema(
 
 mockTestTimerSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 });
 
+
 export const MockTest = mongoose.model("MockTest", mockTestSchema);
+
+
 export const MockTestTimer = mongoose.model("MockTestTimer", mockTestTimerSchema);

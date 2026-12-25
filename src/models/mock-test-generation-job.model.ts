@@ -25,6 +25,10 @@ const mockTestGenerationJobSchema = new mongoose.Schema(
       max: 100,
     },
     stage: String,
+    requestId: String,
+    leaseToken: String,
+    leaseUntil: Date,
+    runCount: { type: Number, default: 0 },
     questionIds: {
       type: [mongoose.Schema.Types.ObjectId],
       default: undefined,
@@ -42,12 +46,13 @@ const mockTestGenerationJobSchema = new mongoose.Schema(
     },
     expiresAt: {
       type: Date,
-      default: () => new Date(Date.now() + 24 * 60 * 60 * 1000),
     },
   },
   { timestamps: true },
 );
 
 mockTestGenerationJobSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 });
+mockTestGenerationJobSchema.index({ userId: 1, requestId: 1 }, { unique: true, partialFilterExpression: { requestId: { $type: "string" } } });
+mockTestGenerationJobSchema.index({ status: 1, leaseUntil: 1 });
 
 export default mongoose.model("MockTestGenerationJob", mockTestGenerationJobSchema);

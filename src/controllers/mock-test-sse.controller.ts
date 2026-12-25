@@ -15,6 +15,7 @@ export const streamMockTestGeneration = async (req: Request, res: Response) => {
   res.flushHeaders();
 
   let closed = false;
+  let checking = false;
   let lastEvent = "";
   let pollingInterval: NodeJS.Timeout;
   let keepAlive: NodeJS.Timeout;
@@ -31,12 +32,14 @@ export const streamMockTestGeneration = async (req: Request, res: Response) => {
   };
 
   const sendJobUpdate = async () => {
-    if (closed) {
+    if (closed || checking) {
       return;
     }
 
+    checking = true;
     try {
       const job = await getMockTestGenerationJob(jobId, userId);
+      if (closed) return;
       const event = JSON.stringify(job);
 
       if (event !== lastEvent) {
@@ -52,6 +55,8 @@ export const streamMockTestGeneration = async (req: Request, res: Response) => {
       if (!res.headersSent) {
         throw error;
       }
+    } finally {
+      checking = false;
     }
   };
 
@@ -64,7 +69,7 @@ export const streamMockTestGeneration = async (req: Request, res: Response) => {
     }
   }, 15000);
 
-  req.on("close", closeStream);
+  res.on("close", closeStream);
   await sendJobUpdate();
 };
 
@@ -76,5 +81,5 @@ export const getMockTestGenerationJobStatus = async (
     String(req.params.jobId),
     String(req.user._id),
   );
-  return res.status(200).json({ success: true, data: job });
+  return res.set("Cache-Control", "no-store").status(200).json({ success: true, data: job });
 };
