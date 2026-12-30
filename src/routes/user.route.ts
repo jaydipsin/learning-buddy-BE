@@ -1,10 +1,10 @@
 import express from "express";
-import { authMiddleware } from "../middlewares/auth.middleware.js";
-import { handleUserProfile } from "../controllers/user.controller.js";
+import { handleStudyStreak, handleUserProfile } from "../controllers/user.controller.js";
 import { asyncHandler } from "../middlewares/async-handler.middleware.js";
 
 const router = express.Router();
 
 router.get("/profile", asyncHandler(handleUserProfile));
+router.get("/streak", asyncHandler(handleStudyStreak));
 
 export default router;

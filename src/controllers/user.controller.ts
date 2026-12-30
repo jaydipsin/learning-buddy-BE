@@ -1,5 +1,14 @@
 import { NextFunction, Request, Response } from "express";
 import { getUserProfileService } from "../services/user.service.js";
+import { studyStreak } from "../services/streak.service.js";
+import User from "../models/user.model.js";
+import { ApiError } from "../utils/ApiError.js";
+
+export const handleStudyStreak = async (req: Request, res: Response) => {
+  const user = await User.findById(req.user._id).select("streak lastStudyDay recentStudyDays longestStreak").lean();
+  if (!user) throw new ApiError("User not found", 404);
+  res.set("Cache-Control", "private, no-store").json({ data: studyStreak(user) });
+};
 
 export const handleUserProfile = async (
   req: Request,
@@ -9,6 +18,7 @@ export const handleUserProfile = async (
   try {
     const dbUser = await getUserProfileService(req.user._id);
 
+    const progress = studyStreak(dbUser);
     const userData = {
       id: dbUser._id,
       _id: dbUser._id,
@@ -27,7 +37,8 @@ export const handleUserProfile = async (
           name: subject.name,
         })),
       })),
-      streak: dbUser.streak,
+      streak: progress.days,
+      studyStreak: progress,
       isPremium: dbUser.isPremium,
     };
 

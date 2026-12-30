@@ -11,6 +11,9 @@ export interface IUser extends Document {
   resetToken?: string;
   resetTokenExpires?: Date;
   streak?: number;
+  lastStudyDay?: number;
+  recentStudyDays?: number[];
+  longestStreak?: number;
   isUserVerified: boolean;
   // Updated course structure to match the new schema
   course: mongoose.Types.ObjectId[];
@@ -134,6 +137,9 @@ const userSchema = new mongoose.Schema(
       type: Number,
       default: 0,
     },
+    lastStudyDay: Number,
+    recentStudyDays: { type: [Number], default: undefined },
+    longestStreak: { type: Number, default: 0 },
     isPremium: {
       type: Boolean,
       default: false,
