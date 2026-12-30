@@ -6,9 +6,10 @@ import { ApiError } from "../utils/ApiError.js";
 import { ensureResult, percent, type Result } from "./attempt-result.service.js";
 import { getActiveAttemptService } from "./mock-test.service.js";
 import { profileWindow, studyAdvice, studyInsights } from "./study-insights.js";
+import { blitzActivity } from "./blitz.service.js";
 
 export async function getDashboardDataService(userId: string) {
-  const user = await User.findById(userId).select("userName airRank activeCourse").lean();
+  const user = await User.findById(userId).select("userName airRank activeCourse course role").lean();
   if (!user) throw new ApiError("User not found", 404);
   const activeAttempt = await getActiveAttemptService(userId);
   const finished = { userId, status: { $in: ["completed", "expired"] }, submittedAt: { $ne: null } };
@@ -27,7 +28,10 @@ export async function getDashboardDataService(userId: string) {
   const test = byId.get(String(last?.testId));
   const courseId = String(user.activeCourse ?? result?.courseId ?? test?.course ?? "");
   const cohort = { ...finished, "result.courseId": courseId };
-  const [window, ranked, attempts, subjectDocs] = await Promise.all([
+  const blitzCourse = user.activeCourse ?? user.course[0];
+  const [blitz, window, ranked, attempts, subjectDocs] = await Promise.all([
+    user.role === "student" && blitzCourse && user.course.some(id => id.equals(blitzCourse))
+      ? blitzActivity(userId, String(blitzCourse)) : null,
     TestAttempt.find(cohort).sort({ submittedAt: -1, _id: -1 }).limit(profileWindow)
       .select("result coachNote coachStatus").lean(),
     TestAttempt.findOne({ ...cohort, "result.benchmark.year": { $exists: true } })
@@ -53,7 +57,7 @@ export async function getDashboardDataService(userId: string) {
   const correct = result?.correct ?? legacyCorrect, incorrect = result?.incorrect ?? legacyIncorrect;
   const total = last?.questions.length ?? 0;
   return {
-    userName: user.userName, activeAttempt, airRank: user.airRank ?? null,
+    userName: user.userName, activeAttempt, blitz, airRank: user.airRank ?? null,
     comparison: ranked ? { ...ranked.result.benchmark, attemptId: String(ranked._id), date: ranked.submittedAt,
       title: ranked.result.title, marks: ranked.result.marks } : null,
     coach: latest ? { source: latest.coachStatus === "ready" ? "groq" : "study-rules",
