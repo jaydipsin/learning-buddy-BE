@@ -11,7 +11,9 @@
     "start": "node dist/app.js",
     "start:dev": "tsx watch src/app.ts",
     "seed:dashboard": "tsx src/scripts/seed-dashboard-mock-data.ts",
-    "inventory:rebuild": "tsx src/scripts/rebuild-question-inventory.ts"
+    "inventory:rebuild": "tsx src/scripts/rebuild-question-inventory.ts",
+    "blitz:import": "tsx src/scripts/import-blitz-bank.ts",
+    "test:blitz:live": "tsx --test tests/blitz-live.integration.ts"
   },
   "author": "Jaydip",
   "license": "ISC",
@@ -31,6 +33,7 @@
     "nodemon": "^3.1.11",
     "passport": "^0.7.0",
     "passport-google-oauth20": "^2.0.0",
+    "socket.io": "4.8.4",
     "zod": "^4.3.6"
   },
   "devDependencies": {
@@ -42,6 +45,7 @@
     "@types/node": "^25.5.0",
     "@types/passport": "^1.0.17",
     "@types/passport-google-oauth20": "^2.0.17",
+    "socket.io-client": "4.8.4",
     "tsx": "^4.21.0",
     "typescript": "^6.0.2"
   }
