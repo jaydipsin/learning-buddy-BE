@@ -1,0 +1,92 @@
+[
+  {
+    "subject": "Everyday maths",
+    "prompt": "What is 25% of 80?",
+    "options": ["10", "20", "25", "40"],
+    "correctOption": 1,
+    "explanation": "25% is one quarter. Dividing 80 by 4 gives 20.",
+    "difficulty": "easy",
+    "provenance": "Learning Buddy original • General knowledge"
+  },
+  {
+    "subject": "Science",
+    "prompt": "Which organ pumps blood around your body?",
+    "options": ["Lungs", "Liver", "Kidneys", "Heart"],
+    "correctOption": 3,
+    "explanation": "The heart pumps blood through the body's blood vessels.",
+    "difficulty": "easy",
+    "provenance": "Learning Buddy original • General knowledge"
+  },
+  {
+    "subject": "Geography",
+    "prompt": "Which ocean is the largest by surface area?",
+    "options": ["Pacific Ocean", "Indian Ocean", "Atlantic Ocean", "Arctic Ocean"],
+    "correctOption": 0,
+    "explanation": "The Pacific Ocean covers more surface area than any other ocean.",
+    "difficulty": "easy",
+    "provenance": "Learning Buddy original • General knowledge"
+  },
+  {
+    "subject": "Everyday maths",
+    "prompt": "A train leaves at 9:45 am. What time is it 30 minutes later?",
+    "options": ["10:05 am", "10:10 am", "10:15 am", "10:30 am"],
+    "correctOption": 2,
+    "explanation": "The first 15 minutes take you to 10:00 am. Another 15 minutes take you to 10:15 am.",
+    "difficulty": "easy",
+    "provenance": "Learning Buddy original • General knowledge"
+  },
+  {
+    "subject": "Science",
+    "prompt": "Which gas do plants take in from the air for photosynthesis?",
+    "options": ["Oxygen", "Carbon dioxide", "Nitrogen", "Hydrogen"],
+    "correctOption": 1,
+    "explanation": "Plants use carbon dioxide and water to make sugars using light energy.",
+    "difficulty": "easy",
+    "provenance": "Learning Buddy original • General knowledge"
+  },
+  {
+    "subject": "India",
+    "prompt": "On which date does India celebrate Republic Day?",
+    "options": ["26 January", "15 August", "2 October", "14 November"],
+    "correctOption": 0,
+    "explanation": "India's Constitution came into effect on 26 January 1950.",
+    "difficulty": "easy",
+    "provenance": "Learning Buddy original • General knowledge"
+  },
+  {
+    "subject": "Space",
+    "prompt": "Which planet is known as the Red Planet?",
+    "options": ["Venus", "Jupiter", "Mercury", "Mars"],
+    "correctOption": 3,
+    "explanation": "Iron oxides in the dust on Mars give it a reddish colour.",
+    "difficulty": "easy",
+    "provenance": "Learning Buddy original • General knowledge"
+  },
+  {
+    "subject": "Everyday maths",
+    "prompt": "How many metres are there in 1.5 kilometres?",
+    "options": ["15", "150", "1,500", "15,000"],
+    "correctOption": 2,
+    "explanation": "One kilometre equals 1,000 metres, so 1.5 kilometres equals 1,500 metres.",
+    "difficulty": "easy",
+    "provenance": "Learning Buddy original • General knowledge"
+  },
+  {
+    "subject": "Science",
+    "prompt": "What is the chemical formula for water?",
+    "options": ["H₂O", "CO₂", "O₂", "NaCl"],
+    "correctOption": 0,
+    "explanation": "A water molecule contains two hydrogen atoms and one oxygen atom.",
+    "difficulty": "easy",
+    "provenance": "Learning Buddy original • General knowledge"
+  },
+  {
+    "subject": "Geography",
+    "prompt": "Which imaginary line divides Earth into the Northern and Southern Hemispheres?",
+    "options": ["Prime Meridian", "Equator", "Tropic of Cancer", "Arctic Circle"],
+    "correctOption": 1,
+    "explanation": "The Equator lies at zero degrees latitude, halfway between the poles.",
+    "difficulty": "easy",
+    "provenance": "Learning Buddy original • General knowledge"
+  }
+]

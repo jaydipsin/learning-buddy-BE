@@ -1,4 +1,6 @@
 import express, { Request, Response, NextFunction } from "express";
+import { createServer } from "node:http";
+import { attachBlitz } from "./realtime/blitz.socket.js";
 import cors from "cors";
 import dotenv from "dotenv";
 import cookieParser from "cookie-parser";
@@ -62,7 +64,9 @@ mongoConnect(() => {
   startAttemptCoach();
   startInventoryReconciliation();
   initMockTestTimerWorker();
-  app.listen(PORT, () => {
+  const server = createServer(app);
+  attachBlitz(server);
+  server.listen(PORT, () => {
     console.log(`🚀 Server is running on port ${PORT}!`);
   });
 });

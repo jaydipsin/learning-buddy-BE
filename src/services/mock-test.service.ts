@@ -8,6 +8,8 @@ import MockTestGenerationJob from "../models/mock-test-generation-job.model.js";
 import { ApiError } from "../utils/ApiError.js";
 import type { IGenerateMockTestPayload, IGenerateMockTestResponse, IMockTestGenerationJobPayload, IMockTestGenerationJobResponse, MockTestGenerationJobStatus } from "../types/mock-test.interface.js";
 import { ensureResult } from "./attempt-result.service.js";
+import { recordStudyDay } from "./streak.service.js";
+import { requireNoBlitzActivity } from "./blitz-activity.service.js";
 import { getMistakeIds, readCourseQuestions, requireEnrolledCourse, resolveMode, selectQuestions, type InventoryQuestion } from "./question-inventory.service.js";
 
 const outstanding = ["ready", "in-progress"];
@@ -43,6 +45,9 @@ async function closeAttempt(attempt, userId: string, deadline: number, session: 
       submittedAt: new Date(submittedAt), timeTaken: Math.max(0, Math.floor((submittedAt - startedAt) / 1000)) },
   }, { returnDocument: "after", session }).lean();
   await ensureResult(String(attempt._id), userId, session, true);
+  if (closed?.status === "completed" && closed.answers?.some(answer => !answer.isSkipped && Number.isInteger(answer.selectedOptionIndex))) {
+    await recordStudyDay(userId, submittedAt, session);
+  }
   return closed;
 }
 
@@ -111,6 +116,7 @@ export async function generateMockTest(payload: IGenerateMockTestPayload, lease?
   return mongoose.connection.transaction(async session => {
     // All job creation and test generation writes for one user serialize here.
     await lockEnrolledUser(userId, String(course._id), session);
+    await requireNoBlitzActivity(userId, session);
     await requireNoActiveAttempt(userId, session);
     const { records, questions, duration, years } = await selectForPayload(course, payload, session);
     const mode = resolveMode(payload);
@@ -149,6 +155,7 @@ export async function createMockTestGenerationJob(payload: IMockTestGenerationJo
         return previous;
       }
     }
+    await requireNoBlitzActivity(userId, session);
     await requireNoActiveAttempt(userId, session);
     if (await MockTestGenerationJob.exists({ userId, status: { $in: ["queued", "running"] } }).session(session)) {
       throw new ApiError("A test is already being prepared. Resume that generation.", 409);

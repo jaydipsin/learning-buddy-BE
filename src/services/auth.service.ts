@@ -20,6 +20,7 @@ import {
   hashToken,
 } from "../utils/generate-token.js";
 import { sendOtpEmail, sendPasswordResetEmail } from "./email.service.js";
+import { studyStreak } from "./streak.service.js";
 import {
   buildOtpVerificationEmailHtml,
   buildPasswordResetEmailHtml,
@@ -49,7 +50,7 @@ export const authProfile = (user: IUser): IUserProfile => ({
   userName: user.userName,
   course: user.course,
   activeCourse: user.activeCourse,
-  streak: user.streak,
+  streak: studyStreak(user).days,
   role: user.role,
   isUserVerified: user.isUserVerified,
   isPremium: user.isPremium,
