@@ -1,158 +1,70 @@
-import { NextFunction, Request, Response } from "express";
-import { getUserDataById } from "../helper/data-retrive.js";
+import type { Request, Response } from "express";
 import { ApiError } from "../utils/ApiError.js";
-import { Groq } from "groq-sdk/client.js";
-import {
-  generateIntentDataFromMessage,
-  generateSystemPrompt,
-} from "../helper/prepare-system-prompt.js";
-import { createAndUpdateChatSessionService } from "../services/chat.service.js";
-import Subject from "../models/subject.model.js";
-import Course from "../models/course.model.js";
+import { chatPrompt, chatScope, recentChat, saveExchange, type ChatRequest } from "../services/chat.service.js";
+import { ChatLimit, streamReply } from "../services/groq-chat.js";
+import { clearMemory, readMemory, writeMemory } from "../services/chat-memory.service.js";
 
-const groq = new Groq();
+const active = new Set<string>();
 
-export const chatWithAIMentor = async (
-  req: Request,
-  res: Response,
-  next: NextFunction,
-) => {
-  console.log("Chat with AI Mentor request received:", {
-    user: req.user,
-    body: req.body,
-  });
-  const userId = req.user._id;
-  const { message } = req.body; // The user's actual question
+export async function chatHistory(req: Request, res: Response) {
+  const scope = await chatScope(String(req.user._id));
+  const [messages, memory] = await Promise.all([recentChat(scope), readMemory(scope)]);
+  res.set("Cache-Control", "private, no-store").json({ data: { courseId: String(scope.course), messages, memory } });
+}
 
-  const userData = await getUserDataById(userId);
-  if (!userData) return next(new ApiError("User not found", 404));
+export async function updateChatMemory(req: Request, res: Response) {
+  const { courseId, revision, memory } = req.body;
+  const scope = await chatScope(String(req.user._id), courseId);
+  const saved = await writeMemory(scope, { ...memory, revision });
+  res.set("Cache-Control", "private, no-store").json({ data: saved });
+}
 
-  const activeCourse = await Course.findById(userData.activeCourse);
-  if (!activeCourse) return next(new ApiError("Active course not found", 404));
+export async function clearChatMemory(req: Request, res: Response) {
+  const scope = await chatScope(String(req.user._id), req.body.courseId);
+  const saved = await clearMemory(scope, req.body.revision);
+  res.set("Cache-Control", "private, no-store").json({ data: saved });
+}
 
-  const userSubjects = await Subject.find({ courseId: activeCourse._id });
-
-  const intentData = generateIntentDataFromMessage(
-    message,
-    userSubjects.map((s) => s.name),
-  );
-  const systemPrompt = generateSystemPrompt(
-    userData,
-    activeCourse,
-    userSubjects,
-    intentData,
-    userData.progress,
-  );
-  const userProgress = userData.progress || {};
-
-  // Chat with AI Mentor implementation
-
-  const stream: any = await groq.chat.completions.create({
-    messages: [
-      { role: "system", content: systemPrompt }, // The Identity and Context
-      { role: "user", content: message }, // The user's current message
-    ],
-    model: process.env.CHAT_MODEL || "gpt-4o",
-    temperature: 1,
-    max_completion_tokens: 1024,
-    top_p: 1,
-    stream: true,
-    stop: null,
-  });
-
-  // Chat session start if not already active, else continue the session
-
-  // createAndUpdateChatSessionService(
-  //   userId,
-  //   message,
-  //   userData.activeCourse,
-  //   stream.choices[0]?.message?.content || "",
-  // );
-
-  res.setHeader("Content-Type", "text/event-stream");
-  res.setHeader("Cache-Control", "no-cache");
-  res.setHeader("Connection", "keep-alive");
-  res.setHeader("X-Accel-Buffering", "no");
-  // res.setHeader("Content-Encoding", "none");
-
-  let responseText = "";
-  const keepAlive = setInterval(() => {
-    res.write(": keep-alive ping\n\n");
-  }, 15000);
-  for await (const chunk of stream) {
-    const text = chunk.choices[0]?.delta?.content || "";
-    responseText += text;
-    res.write(text);
+export async function chatWithAIMentor(req: Request, res: Response) {
+  const userId = String(req.user._id);
+  const request: ChatRequest = req.body;
+  if (active.has(userId)) throw new ApiError("Wait for your current reply to finish.", 409);
+  active.add(userId);
+  const controller = new AbortController();
+  const cancel = () => controller.abort();
+  res.once("close", cancel);
+  const timeout = setTimeout(cancel, 35_000);
+  const structured = req.get("Accept") === "application/x-ndjson";
+  const send = (frame: object) => res.write(JSON.stringify(frame) + "\n");
+  try {
+    const scope = await chatScope(userId, request.courseId);
+    const { prompt, nextNote } = await chatPrompt(scope, request);
+    res.set({
+      "Content-Type": structured ? "application/x-ndjson; charset=utf-8" : "text/plain; charset=utf-8",
+      "Cache-Control": "no-store, no-transform", "X-Accel-Buffering": "no",
+    });
+    const reply = await streamReply(userId, prompt, controller.signal, text => {
+      if (structured) send({ delta: text });
+      else res.write(text);
+    });
+    controller.signal.throwIfAborted();
+    const question = request.review ? "Question " + request.review.number + " · " + request.message : request.message;
+    const memory = await saveExchange(scope, question, reply.answer, nextNote(reply.answer));
+    if (structured) send({ done: true, limited: reply.limited, memory });
+    res.end();
+  } catch (error) {
+    if (res.destroyed) return;
+    const failure = error instanceof ApiError ? error : new ApiError("AI Buddy is temporarily unavailable. Try again.", 503);
+    if (!res.headersSent) {
+      if (failure instanceof ChatLimit) res.set("Retry-After", String(failure.seconds));
+      res.status(failure.statusCode).json({ message: failure.message });
+    } else if (structured) {
+      send({ error: failure.message });
+      res.end();
+    } else res.destroy();
+  } finally {
+    clearTimeout(timeout);
+    res.off("close", cancel);
+    active.delete(userId);
   }
-  console.log("Chat with AI Mentor response received:", {
-    user: req.user,
-    body: req.body,
-    responseText,
-  });
-  const chatSession = await createAndUpdateChatSessionService(
-    userId,
-    message,
-    userData.activeCourse,
-    responseText,
-  );
-  res.end();
-};
-
-// export const generateMockTest = async (
-//   req: Request,
-//   res: Response,
-//   next: NextFunction,
-// ) => {
-//   const userId = req.user._id;
-//   const questionGenerationPayload: QuestionGenerationPayload = req.body;
-//   const blueprint = EXAM_BLUEPRINTS[questionGenerationPayload.examTarget];
-
-//   if (!blueprint) {
-//     return next(new ApiError("Invalid exam target", 400));
-//   }
-
-//   try {
-//     // IMP: Setting this for SSE to send as chunk of question generated on frontend
-//     res.setHeader("Content-Type", "text/event-stream");
-//     res.setHeader("Cache-Control", "no-cache");
-//     res.setHeader("Connection", "keep-alive");
-//     // 1. Initialize an empty Mock Test document
-//     const mockTest = await createEmptyMockTestService(userId);
-//     let updatedMockTest = mockTest;
-
-//     const handleChunk = (questions: GeneratedQuestion[]) => {
-//       // This function will be called with each chunk of generated questions
-//       // You can choose to send this chunk immediately to the frontend via SSE
-//       const chunkData = JSON.stringify(questions);
-//       res.write(`data: ${chunkData}\n\n`); // Send chunk as SSE
-//     };
-
-//     // 2. Sequentially process subjects to avoid rate limits
-//     for (const subjectInfo of blueprint.subjects) {
-//       console.log(`Starting generation for subject: ${subjectInfo.name}`);
-
-//       // Generate questions sequentially within the subject
-//       const subjectQuestions = await generateQuestionsForSubjectService(
-//         subjectInfo.name,
-//         subjectInfo.count,
-//         questionGenerationPayload,
-//         userId,
-//         handleChunk, // Pass the chunk handler to receive generated questions in real-time
-//       );
-
-//       // 3. Incrementally append generated questions to the existing Mock Test
-//       updatedMockTest =
-//         (await appendQuestionsToMockTestService(
-//           mockTest._id.toString(),
-//           subjectQuestions,
-//         )) || updatedMockTest;
-//     }
-//     res.write(`data: ${JSON.stringify({ status: "done" })}\n\n`);
-//     res.end();
-//   } catch (error: any) {
-//     res.write(`data: ${JSON.stringify({ status: "done" })}\n\n`);
-//     res.end();
-//     console.error("Failed during sequential mock test generation:", error);
-//     next(new ApiError(error.message || "Mock test generation failed", 500));
-//   }
-// };
+}
